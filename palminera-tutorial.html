@@ -133,7 +133,7 @@
     position: fixed;
     top: 50%; left: 50%;
     transform: translate(-50%, -50%);
-    width: 560px;
+    width: 580px;
     background: #161b26;
     border: 2px solid #facc15;
     border-radius: 10px;
@@ -152,7 +152,7 @@
 
 <div id="tutorial-banner">
   <span class="step-pill" id="tut-step-badge">TUTORIAL 1/3</span>
-  <span id="tut-instruction">Step 1: Type <b>attack</b> + Enter (or queue with <b>Shift+Enter</b> + <b>enhance</b>) to send a slash projectile at the Training Dummy.</span>
+  <span id="tut-instruction">Step 1: Type <b>attack</b>, <b>lunge</b>, <b>parry</b>, or <b>deflect</b> + Enter to test moves on the Training Dummy.</span>
 </div>
 
 <div id="hud">
@@ -185,7 +185,7 @@
     <span style="color:#64748b;">CHANT QUEUE (Shift+Enter | Max 2):</span>
     <div id="chant-slots" style="display:flex; gap:6px;"></div>
   </div>
-  <span style="color:#94a3b8;">Basic: <b>attack</b> | <b>dodge</b> | <b>fireball</b> | <b>frostnova</b> | <b>enhance</b> | <b>heal</b></span>
+  <span style="color:#94a3b8;"><b>attack</b> | <b>lunge</b> | <b>parry</b> (Mid &amp; High) | <b>deflect</b> (Tight Mid window) | <b>dodge</b> | <b>fireball</b> | <b>frostnova</b> | <b>enhance</b> | <b>heal</b></span>
 </div>
 
 <div id="controls">
@@ -196,7 +196,7 @@
 </div>
 
 <div id="quick-ref">
-  <span>Evade: <b>dodge</b> (Low &amp; Mid orbs; High orbs clip)</span>
+  <span><b>parry</b>: blocks Mid &amp; High orbs | <b>deflect</b>: tight window on Mid orbs to fire back | <b>dodge</b>: Low &amp; Mid (High clips)</span>
   <span>Chant Fusion: <b>Shift+Enter</b> to queue chants, then <b>Enter</b> to unleash</span>
 </div>
 
@@ -204,8 +204,11 @@
   <h2>TUTORIAL FIELD NOTES</h2>
   <ul>
     <li><span>attack</span> — Sends a flying slash wave across the arena. Builds Stun Buildup on hit.</li>
-    <li><span>dodge</span> — Quick evasion animation (14 Stam). Avoids Low &amp; Mid orbs; High orbs still clip.</li>
-    <li><span>fireball / frostnova</span> — Fires elemental projectiles. Fire target absorbs Fire; Frost slows orb speed.</li>
+    <li><span>lunge</span> — Forward thrust-lunge with a short-range blade burst (10 Stam). Builds strong Stun Buildup.</li>
+    <li><span>parry</span> — Guard stance (8 Stam) that blocks <b>Mid &amp; High</b> orbs (Low orbs still clip).</li>
+    <li><span>deflect</span> — Very tight timing window (0.18s) that deflects <b>any Mid orb</b> and fires a counter-orb back!</li>
+    <li><span>dodge</span> — Quick evasion (14 Stam). Avoids Low &amp; Mid orbs; High orbs still clip.</li>
+    <li><span>fireball / frostnova</span> — Elemental projectiles. Fire target absorbs Fire; Frost slows orb speed.</li>
     <li><span>enhance</span> — Queue with <b>Shift+Enter</b> before an attack/spell to boost power (2.0x).</li>
     <li><span>heal</span> — Restores HP (22 Stam).</li>
     <li><span>Word Stun</span> — When Stun Buildup hits 100%, type falling words directly (no Enter) to extend stun.</li>
@@ -251,8 +254,10 @@ function createFreshHero() {
     maxStam: baseStam,
     gold: Number(saved?.gold) || 0,
     dodgeTimer: 0,
+    parryTimer: 0,
+    deflectTimer: 0,
     selfStunTimer: 0,
-    animState: 'idle', // idle | slash | spell | dodge | heal | hit
+    animState: 'idle', // idle | slash | lunge | spell | dodge | parry | deflect | heal | hit
     animTimer: 0,
     animColor: '#38bdf8',
     chantQueue: []
@@ -283,7 +288,7 @@ const state = {
     telegraphTimer: 0,
     telegraphText: '',
     telegraphColor: '#facc15',
-    animState: 'idle', // idle | telegraph | hit | stunned
+    animState: 'idle',
     animTimer: 0,
     stringQueue: [],
     nextPatternTimer: 1.8,
@@ -328,12 +333,15 @@ const DRILL_PATTERNS = [
 ];
 
 const SKILLS = {
-  attack:    { type: 'phys',  base: 24, stam: 0,  stunGain: 35, color: '#38bdf8', projKind: 'slash' },
-  dodge:     { type: 'dodge', base: 0,  stam: 14, stunGain: 0,  color: '#38bdf8' },
-  heal:      { type: 'heal',  base: 30, stam: 22, stunGain: 0,  color: '#4ade80' },
-  fireball:  { type: 'spell', elem: 'fire', base: 34, stam: 18, stunGain: 20, color: '#fb923c', projKind: 'fireball' },
-  frostnova: { type: 'spell', elem: 'ice',  base: 28, stam: 20, stunGain: 25, color: '#60a5fa', projKind: 'frost' },
-  enhance:   { type: 'mod',   mult: 2.0, stam: 12, stunGain: 15, color: '#facc15' }
+  attack:    { type: 'phys',    base: 24, stam: 0,  stunGain: 35, color: '#38bdf8', projKind: 'slash' },
+  lunge:     { type: 'lunge',   base: 32, stam: 10, stunGain: 45, color: '#fbbf24', projKind: 'lunge' },
+  parry:     { type: 'parry',   base: 0,  stam: 8,  stunGain: 0,  color: '#60a5fa' },
+  deflect:   { type: 'deflect', base: 0,  stam: 10, stunGain: 0,  color: '#facc15' },
+  dodge:     { type: 'dodge',   base: 0,  stam: 14, stunGain: 0,  color: '#38bdf8' },
+  heal:      { type: 'heal',    base: 30, stam: 22, stunGain: 0,  color: '#4ade80' },
+  fireball:  { type: 'spell',   elem: 'fire', base: 34, stam: 18, stunGain: 20, color: '#fb923c', projKind: 'fireball' },
+  frostnova: { type: 'spell',   elem: 'ice',  base: 28, stam: 20, stunGain: 25, color: '#60a5fa', projKind: 'frost' },
+  enhance:   { type: 'mod',     mult: 2.0, stam: 12, stunGain: 15, color: '#facc15' }
 };
 
 function syncHeroHudHeader() {
@@ -361,7 +369,7 @@ function advanceTutorialStep(step) {
 
   if (step === 2) {
     badge.textContent = 'TUTORIAL 2/3';
-    instr.innerHTML = 'Step 2: Type <b>dodge</b> + Enter as a Low/Mid enemy orb nears you (watch out for High orbs).';
+    instr.innerHTML = 'Step 2: Use <b>parry</b> (Mid/High), <b>deflect</b> (tight Mid counter-shot), or <b>dodge</b> (Low/Mid) against incoming orbs.';
   } else if (step === 3) {
     badge.textContent = 'TUTORIAL 3/3';
     instr.innerHTML = 'Step 3: Fill <b>STUN BUILDUP to 100%</b> to trigger Word Stun, then type falling words directly.';
@@ -406,11 +414,11 @@ function addStunBuildup(amount) {
 
 function spawnPlayerProjectile(opts) {
   state.playerProjectiles.push({
-    x: PLAYER_X + 28,
+    x: opts.x ?? (PLAYER_X + 28),
     y: opts.y ?? LANES.mid,
     vx: opts.vx ?? 460,
     radius: opts.radius ?? 14,
-    kind: opts.kind ?? 'slash', // 'slash' | 'fireball' | 'frost' | 'fusion'
+    kind: opts.kind ?? 'slash', // 'slash' | 'lunge' | 'fireball' | 'frost' | 'fusion' | 'deflect'
     color: opts.color ?? '#38bdf8',
     dmg: opts.dmg,
     stunGain: opts.stunGain ?? 0,
@@ -543,7 +551,7 @@ function executeSingle(rawInput) {
   const key = rawInput.trim().toLowerCase();
   const sk = SKILLS[key];
   if (!sk) {
-    setLog(`Unknown command "${rawInput}". Try attack, dodge, fireball, frostnova, enhance, or heal.`);
+    setLog(`Unknown command "${rawInput}". Try attack, lunge, parry, deflect, dodge, fireball, frostnova, enhance, or heal.`);
     return;
   }
 
@@ -552,6 +560,46 @@ function executeSingle(rawInput) {
     return;
   }
   hero.stam -= sk.stam;
+
+  if (key === 'lunge') {
+    const dmg = sk.base * (1 + hero.str * 0.05);
+    setHeroAnim('lunge', 0.3, sk.color);
+    spawnSparks(PLAYER_X + 42, LANES.mid, sk.color, 10);
+    spawnPlayerProjectile({
+      x: PLAYER_X + 46,
+      y: LANES.mid,
+      vx: 530,
+      radius: 17,
+      kind: 'lunge',
+      color: sk.color,
+      dmg,
+      stunGain: sk.stunGain,
+      label: 'LUNGE'
+    });
+    setLog(`Thrust-lunged forward! Stun Buildup +${sk.stunGain}% on hit.`);
+    advanceTutorialStep(2);
+    return;
+  }
+
+  if (key === 'parry') {
+    hero.parryTimer = 0.55;
+    setHeroAnim('parry', 0.55, sk.color);
+    spawnSparks(PLAYER_X + 24, LANES.mid, sk.color, 8);
+    addFloat(PLAYER_X, 145, 'PARRY (MID/HIGH)', sk.color);
+    setLog('Parry guard up! Blocks Mid & High orbs; Low orbs still clip.');
+    advanceTutorialStep(3);
+    return;
+  }
+
+  if (key === 'deflect') {
+    hero.deflectTimer = 0.18;
+    setHeroAnim('deflect', 0.22, sk.color);
+    spawnSparks(PLAYER_X + 28, LANES.mid, sk.color, 10);
+    addFloat(PLAYER_X, 145, 'DEFLECT!', sk.color);
+    setLog('Tight 0.18s Deflect window! Any Mid orb hit now fires a counter-orb back.');
+    advanceTutorialStep(3);
+    return;
+  }
 
   if (key === 'dodge') {
     hero.dodgeTimer = 0.65;
@@ -624,7 +672,7 @@ function executeFusion(chain) {
   for (const raw of chain) {
     const key = raw.trim().toLowerCase();
     const sk = SKILLS[key];
-    if (!sk || sk.type === 'dodge' || sk.type === 'heal') {
+    if (!sk || ['dodge', 'parry', 'deflect', 'heal'].includes(sk.type)) {
       hero.chantQueue = [];
       renderChantBuffer();
       return setLog(`Fusion cancelled: "${raw}" cannot be fused.`);
@@ -730,26 +778,28 @@ document.getElementById('btn-reset').addEventListener('click', () => {
   input.classList.remove('stunned', 'rush-mode');
   document.getElementById('tut-step-badge').textContent = 'TUTORIAL 1/3';
   document.getElementById('tut-instruction').innerHTML =
-    'Step 1: Type <b>attack</b> + Enter (or queue with <b>Shift+Enter</b> + <b>enhance</b>) to send a slash projectile at the Training Dummy.';
+    'Step 1: Type <b>attack</b>, <b>lunge</b>, <b>parry</b>, or <b>deflect</b> + Enter to test moves on the Training Dummy.';
   setLog('Drill reset locally.');
   input.focus();
 });
 
 function drawHeroStickFigure(t) {
   const isDodging = hero.dodgeTimer > 0;
+  const isParrying = hero.parryTimer > 0;
+  const isDeflecting = hero.deflectTimer > 0;
   const bob = (!isDodging && hero.animState === 'idle') ? Math.sin(t * 5) * 3.5 : 0;
-  const lunge =
+  const lungeShift =
+    hero.animState === 'lunge' ? 36 :
     hero.animState === 'slash' ? 22 :
     hero.animState === 'spell' ? 10 :
     hero.animState === 'hit' ? -12 : 0;
 
-  const px = (isDodging ? PLAYER_X - 18 : PLAYER_X) + lunge * 0.4;
+  const px = (isDodging ? PLAYER_X - 18 : PLAYER_X) + lungeShift * 0.45;
   const crouch = isDodging ? 14 : 0;
   const headY = GROUND_Y - 72 + crouch + bob;
   const shoulderY = GROUND_Y - 50 + crouch + bob;
   const hipY = GROUND_Y - 25 + crouch * 0.4;
 
-  // Dodge afterimage
   if (isDodging) {
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
     ctx.lineWidth = 2;
@@ -758,7 +808,6 @@ function drawHeroStickFigure(t) {
     ctx.stroke();
   }
 
-  // Heal aura
   if (hero.animState === 'heal') {
     ctx.strokeStyle = 'rgba(74, 222, 128, 0.65)';
     ctx.lineWidth = 2.5;
@@ -779,32 +828,43 @@ function drawHeroStickFigure(t) {
   // Torso
   ctx.beginPath();
   ctx.moveTo(px, headY + 12);
-  ctx.lineTo(px - lunge * 0.25, hipY);
+  ctx.lineTo(px - lungeShift * 0.2, hipY);
   ctx.stroke();
 
   // Arms
   ctx.beginPath();
-  ctx.moveTo(px - lunge * 0.1, shoulderY);
-  if (hero.animState === 'slash') {
+  ctx.moveTo(px - lungeShift * 0.1, shoulderY);
+  if (hero.animState === 'lunge') {
+    ctx.lineTo(px + 38, shoulderY - 4);
+  } else if (hero.animState === 'slash') {
     ctx.lineTo(px + 30, shoulderY - 8);
   } else if (hero.animState === 'spell') {
     ctx.lineTo(px + 22, shoulderY - 20);
   } else if (hero.animState === 'heal') {
     ctx.lineTo(px + 16, shoulderY - 12);
-    ctx.moveTo(px - lunge * 0.1, shoulderY);
+    ctx.moveTo(px - lungeShift * 0.1, shoulderY);
     ctx.lineTo(px - 16, shoulderY - 12);
   } else {
     ctx.lineTo(px + 22, shoulderY + 8 - bob * 0.5);
   }
   ctx.stroke();
 
+  // Parry / Deflect guard arc in front of hero
+  if (isParrying || isDeflecting) {
+    ctx.strokeStyle = isDeflecting ? '#facc15' : '#60a5fa';
+    ctx.lineWidth = isDeflecting ? 4 : 3;
+    ctx.beginPath();
+    ctx.arc(px + 24, shoulderY, isDeflecting ? 22 : 19, -0.95, 0.95);
+    ctx.stroke();
+  }
+
   // Legs
-  const stride = hero.animState === 'idle' ? Math.sin(t * 4.5) * 3.5 : (isDodging ? 12 : 6);
+  const stride = hero.animState === 'idle' ? Math.sin(t * 4.5) * 3.5 : (isDodging ? 12 : hero.animState === 'lunge' ? 14 : 6);
   ctx.beginPath();
-  ctx.moveTo(px - lunge * 0.25, hipY);
-  ctx.lineTo(px - 12 - stride, GROUND_Y);
-  ctx.moveTo(px - lunge * 0.25, hipY);
-  ctx.lineTo(px + 12 + stride, GROUND_Y);
+  ctx.moveTo(px - lungeShift * 0.2, hipY);
+  ctx.lineTo(px - lungeShift * 0.2 - 12 - stride, GROUND_Y);
+  ctx.moveTo(px - lungeShift * 0.2, hipY);
+  ctx.lineTo(px - lungeShift * 0.2 + 12 + stride, GROUND_Y);
   ctx.stroke();
 }
 
@@ -825,11 +885,9 @@ function drawDummyTarget(t) {
   ctx.lineWidth = 2.5;
   ctx.stroke();
 
-  // Visor / eye slit
   ctx.fillStyle = '#0b0e14';
   ctx.fillRect(tx - 20, ty - 7, 12, 6);
 
-  // Stun stars/ring when stunned
   if (isStunned) {
     ctx.strokeStyle = '#facc15';
     ctx.lineWidth = 2;
@@ -864,6 +922,8 @@ function loop(now) {
 
   hero.stam = Math.min(hero.maxStam, hero.stam + 10 * dt);
   if (hero.dodgeTimer > 0) hero.dodgeTimer = Math.max(0, hero.dodgeTimer - dt);
+  if (hero.parryTimer > 0) hero.parryTimer = Math.max(0, hero.parryTimer - dt);
+  if (hero.deflectTimer > 0) hero.deflectTimer = Math.max(0, hero.deflectTimer - dt);
   if (hero.animTimer > 0) {
     hero.animTimer -= dt;
     if (hero.animTimer <= 0) hero.animState = 'idle';
@@ -934,7 +994,6 @@ function loop(now) {
     }
   }
 
-  // Update hero projectiles moving toward target
   for (let i = state.playerProjectiles.length - 1; i >= 0; i--) {
     const pr = state.playerProjectiles[i];
     pr.trail.push({ x: pr.x, y: pr.y });
@@ -952,12 +1011,41 @@ function loop(now) {
     }
   }
 
-  // Keep enemy orbs moving toward hero
   for (let i = state.orbs.length - 1; i >= 0; i--) {
     const o = state.orbs[i];
     o.x -= o.speed * dt;
     if (o.x <= PLAYER_X + 12) {
       state.orbs.splice(i, 1);
+
+      // Deflect: tight window on ANY Mid orb -> fires counter-orb back
+      if (o.lane === 'mid' && hero.deflectTimer > 0) {
+        hero.deflectTimer = 0;
+        spawnSparks(PLAYER_X + 24, o.y, '#facc15', 14);
+        addFloat(PLAYER_X, 138, 'DEFLECTED BACK!', '#facc15');
+        spawnPlayerProjectile({
+          x: PLAYER_X + 34,
+          y: LANES.mid,
+          vx: 540,
+          radius: 15,
+          kind: 'deflect',
+          color: '#facc15',
+          dmg: Math.max(22, o.dmg * 1.6),
+          stunGain: 30,
+          label: 'DEFLECT'
+        });
+        setLog('Deflected Mid orb and fired it back at the dummy!');
+        continue;
+      }
+
+      // Parry: blocks Mid & High orbs (Low orbs still hit)
+      if (hero.parryTimer > 0 && (o.lane === 'mid' || o.lane === 'high')) {
+        spawnSparks(PLAYER_X + 20, o.y, '#60a5fa', 10);
+        addFloat(PLAYER_X, 145, `PARRIED (${o.lane.toUpperCase()})`, '#60a5fa');
+        setLog(`Parried ${o.lane.toUpperCase()} orb!`);
+        continue;
+      }
+
+      // Dodge: evades Low & Mid orbs (High orbs still clip)
       const dodged = hero.dodgeTimer > 0 && o.lane !== 'high';
       if (dodged) {
         addFloat(PLAYER_X, 145, 'EVADED!', '#38bdf8');
@@ -965,7 +1053,10 @@ function loop(now) {
         hero.hp = Math.max(0, hero.hp - o.dmg);
         setHeroAnim('hit', 0.25, '#ef4444');
         state.shake = 6;
-        const why = (hero.dodgeTimer > 0 && o.lane === 'high') ? 'CLIPPED BY HIGH ORB!' : `-${o.dmg} HP`;
+        let why = `-${o.dmg} HP`;
+        if (hero.dodgeTimer > 0 && o.lane === 'high') why = 'CLIPPED BY HIGH ORB!';
+        else if (hero.parryTimer > 0 && o.lane === 'low') why = 'LOW ORB BYPASSED PARRY!';
+        else if (hero.deflectTimer > 0 && o.lane !== 'mid') why = 'DEFLECT ONLY HITS MID ORBS!';
         addFloat(PLAYER_X - 10, 145, why, '#ef4444');
         if (hero.hp === 0) setLog('Downed! Click Reset Drill to try again.');
       }
@@ -1000,7 +1091,6 @@ function loop(now) {
   drawHeroStickFigure(state.animTime);
   drawDummyTarget(state.animTime);
 
-  // Draw hero projectiles
   state.playerProjectiles.forEach(pr => {
     ctx.save();
     pr.trail.forEach((pt, idx) => {
@@ -1017,11 +1107,11 @@ function loop(now) {
     ctx.fillStyle = pr.color;
     ctx.lineWidth = 3.5;
 
-    if (pr.kind === 'slash' || pr.kind === 'frost') {
+    if (pr.kind === 'slash' || pr.kind === 'frost' || pr.kind === 'lunge') {
       ctx.beginPath();
       ctx.arc(pr.x, pr.y, pr.radius, -0.85, 0.85);
       ctx.stroke();
-    } else if (pr.kind === 'fusion') {
+    } else if (pr.kind === 'fusion' || pr.kind === 'deflect') {
       ctx.beginPath();
       ctx.arc(pr.x, pr.y, pr.radius, 0, Math.PI * 2);
       ctx.stroke();
@@ -1036,7 +1126,6 @@ function loop(now) {
     ctx.restore();
   });
 
-  // Draw enemy projectiles
   state.orbs.forEach(o => {
     ctx.fillStyle = o.lane === 'low' ? '#38bdf8' : '#ef4444';
     ctx.beginPath();
