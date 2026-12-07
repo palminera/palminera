@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Palminera — Quest 1: Chronicles of the Sword Prototype</title>
+  <title>Palminera — Quest 1: Chronicles of the Sword (Orc &amp; Orc Mage)</title>
   <style>
     :root {
       --bg: #0c0f16;
@@ -51,7 +51,7 @@
     .hud-group {
       display: flex;
       flex-wrap: wrap;
-      gap: 14px;
+      gap: 12px;
       align-items: center;
       font-size: 13px;
     }
@@ -77,7 +77,7 @@
 
     .bar-fill {
       height: 100%;
-      transition: width 0.16s ease;
+      transition: width 0.14s ease;
     }
 
     .hp-fill { background: linear-gradient(90deg, #dc2626, #f87171); }
@@ -88,7 +88,7 @@
       width: 100%;
       max-width: 1040px;
       display: grid;
-      grid-template-columns: 1fr 290px;
+      grid-template-columns: 1fr 295px;
       gap: 12px;
       align-items: start;
     }
@@ -277,7 +277,7 @@
 
       <div class="typing-box" id="combatTypingBar" style="display:none;">
         <span class="prompt-tag" id="chantPromptLabel">CHANT / COMMAND:</span>
-        <input id="chantInput" type="text" placeholder="Type & press Enter (e.g. getsuga, boomerang, ignis, burst, parry, dodge)" autocomplete="off" />
+        <input id="chantInput" type="text" placeholder="Type & press Enter: slash, boomerang, rune/magic, parry, dodge, burst" autocomplete="off" />
         <button id="sendChantBtn" class="magic">Cast / Act</button>
       </div>
 
@@ -285,7 +285,6 @@
         <div class="btn-row" id="routeButtons"></div>
         <div class="btn-row">
           <button id="restBtn" class="gold">Rest (HP + STA, Ambush Risk)</button>
-          <button id="resetRunBtn" class="danger">Restart Quest</button>
         </div>
       </div>
 
@@ -296,7 +295,6 @@
           <button id="magicBtn" class="magic">Rune Bolt (16 MANA)</button>
           <button id="parryBtn" class="good">Parry (9 STA)</button>
           <button id="dodgeBtn">Dodge (8 STA)</button>
-          <button id="burstBtn" class="gold">5s Burst (25 MANA)</button>
         </div>
         <button id="fleeBtn" class="danger">Retreat to Map</button>
       </div>
@@ -308,9 +306,9 @@
       <div class="mini-note">
         <strong>Rules Active:</strong><br/>
         • <strong>Map:</strong> 4 Top + 4 Bottom + 3 Mid = <strong>11 encounters</strong>, with intersections &amp; optional full clear.<br/>
-        • <strong>No in-combat healing:</strong> Healing happens <strong>only on Rest</strong> (with Darkest Dungeon ambush roll).<br/>
-        • <strong>Stamina &amp; Mana:</strong> Stamina tightens until Rest; low STA or low MANA raises stun chance on hit.<br/>
-        • <strong>Keys:</strong> <kbd>1</kbd>-<kbd>3</kbd> pick route on map; <kbd>Q</kbd> Slash, <kbd>E</kbd> Boomerang, <kbd>R</kbd> Rune Bolt, <kbd>F</kbd> Parry, <kbd>D</kbd> Dodge, <kbd>B</kbd> 5s Burst.
+        • <strong>No in-combat healing &amp; no restarts:</strong> Healing is <strong>only on Rest</strong> (with ambush roll). Death sends the character to the <strong>Graveyard</strong>.<br/>
+        • <strong>Stamina &amp; Mana:</strong> Stamina shrinks until Rest; low STA or low MANA raises stun chance on hit.<br/>
+        • <strong>Keys:</strong> <kbd>1</kbd>-<kbd>3</kbd> pick route on map; <kbd>Q</kbd> Slash, <kbd>E</kbd> Boomerang, <kbd>R</kbd> Rune Bolt, <kbd>F</kbd> Parry, <kbd>D</kbd> Dodge.
       </div>
     </aside>
   </div>
@@ -318,6 +316,9 @@
   <script>
     const canvas = document.getElementById("gameCanvas");
     const ctx = canvas.getContext("2d");
+
+    const ACTIVE_CHAR_KEY = "chant_deflect_active_char";
+    const GRAVEYARD_KEY = "palminera_graveyard_entries";
 
     const ui = {
       modeLabel: document.getElementById("modeLabel"),
@@ -331,7 +332,6 @@
       stunText: document.getElementById("stunText"),
       routeButtons: document.getElementById("routeButtons"),
       restBtn: document.getElementById("restBtn"),
-      resetRunBtn: document.getElementById("resetRunBtn"),
       mapControls: document.getElementById("mapControls"),
       combatControls: document.getElementById("combatControls"),
       combatTypingBar: document.getElementById("combatTypingBar"),
@@ -342,13 +342,48 @@
       magicBtn: document.getElementById("magicBtn"),
       parryBtn: document.getElementById("parryBtn"),
       dodgeBtn: document.getElementById("dodgeBtn"),
-      burstBtn: document.getElementById("burstBtn"),
       fleeBtn: document.getElementById("fleeBtn"),
       logBox: document.getElementById("logBox")
     };
 
+    function loadSavedCharacter() {
+      try {
+        const raw = localStorage.getItem(ACTIVE_CHAR_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === "object" ? parsed : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function recordCharacterDeathInGraveyard(cause) {
+      if (state.graveyardRecorded) return;
+      state.graveyardRecorded = true;
+
+      const p = state.player;
+      const entry = {
+        name: p.name,
+        level: p.level,
+        quest: "Quest 1",
+        cause,
+        clearedEncounters: state.clearedNodes.size,
+        fallenAt: new Date().toISOString()
+      };
+
+      try {
+        const existingRaw = localStorage.getItem(GRAVEYARD_KEY);
+        const list = existingRaw ? JSON.parse(existingRaw) : [];
+        const safeList = Array.isArray(list) ? list : [];
+        safeList.unshift(entry);
+        localStorage.setItem(GRAVEYARD_KEY, JSON.stringify(safeList.slice(0, 100)));
+        localStorage.removeItem(ACTIVE_CHAR_KEY);
+      } catch (_) {
+        // Ignore storage errors if private mode blocks writes
+      }
+    }
+
     // 11 Encounters total: 4 Top + 4 Bottom + 3 Mid
-    // Includes intersections (converging links) + scripted obstacles + optional full clear
     const NODES = {
       start: {
         id: "start",
@@ -369,7 +404,7 @@
         y: 88,
         kind: "enemy",
         archetype: "easy_orc",
-        next: ["top2", "mid2"] // convergence link into Mid-2
+        next: ["top2", "mid2"]
       },
       top2: {
         id: "top2",
@@ -378,7 +413,6 @@
         x: 325,
         y: 82,
         kind: "obstacle",
-        obstacleDesc: "Heavy Iron Barricade (requires 14 STA or 18 MANA to force open)",
         next: ["top3"]
       },
       top3: {
@@ -389,7 +423,7 @@
         y: 88,
         kind: "enemy",
         archetype: "combo_bruiser",
-        next: ["top4", "mid3"] // convergence link into Mid-3
+        next: ["top4", "mid3"]
       },
       top4: {
         id: "top4",
@@ -442,7 +476,6 @@
         x: 195,
         y: 342,
         kind: "obstacle",
-        obstacleDesc: "Runic Ward Seal (requires 15 MANA or 12 STA to shatter)",
         next: ["bot2", "mid1"]
       },
       bot2: {
@@ -499,8 +532,10 @@
         shieldHp: 0,
         attackInterval: 2.35,
         skills: [
-          { kind: "high", label: "Heavy Club Overhead", dmg: 11, staDrain: 10, manaDrain: 0, delay: 0.95 },
-          { kind: "mid", label: "Gut Bash", dmg: 10, staDrain: 9, manaDrain: 0, delay: 0.9 }
+          { kind: "high", label: "Orc High Club Smash", dmg: 11, staDrain: 10, manaDrain: 0, delay: 0.95 },
+          { kind: "mid", label: "Orc Mid Gut Bash", dmg: 10, staDrain: 9, manaDrain: 0, delay: 0.9 },
+          { kind: "low", label: "Orc Low Ankle Sweep", dmg: 9, staDrain: 8, manaDrain: 0, delay: 0.92 },
+          { kind: "orc_rock", label: "Orc Hurl Boulder", dmg: 12, staDrain: 10, manaDrain: 0, delay: 0.95 }
         ]
       },
       shield_guard: {
@@ -513,6 +548,7 @@
         attackInterval: 2.1,
         skills: [
           { kind: "mid", label: "Shield Slam", dmg: 14, staDrain: 12, manaDrain: 0, delay: 0.8 },
+          { kind: "low", label: "Buckler Shin Kick", dmg: 13, staDrain: 11, manaDrain: 0, delay: 0.78 },
           { kind: "high", label: "Cleaver Chop", dmg: 16, staDrain: 14, manaDrain: 0, delay: 0.85 }
         ]
       },
@@ -526,11 +562,12 @@
         attackInterval: 1.95,
         skills: [
           { kind: "boomerang", label: "Spinning Boomerang", dmg: 15, staDrain: 11, manaDrain: 0, delay: 0.78 },
+          { kind: "low", label: "Low Blade Skim", dmg: 13, staDrain: 11, manaDrain: 0, delay: 0.72 },
           { kind: "high", label: "Snap Slash", dmg: 14, staDrain: 12, manaDrain: 0, delay: 0.72 }
         ]
       },
       combo_bruiser: {
-        name: "High/Mid Crusher",
+        name: "High/Mid/Low Crusher",
         isBoss: false,
         maxHp: 125,
         hp: 125,
@@ -539,7 +576,8 @@
         attackInterval: 1.75,
         skills: [
           { kind: "high", label: "High Maul", dmg: 17, staDrain: 16, manaDrain: 0, delay: 0.7 },
-          { kind: "mid", label: "Mid Sweep", dmg: 16, staDrain: 15, manaDrain: 0, delay: 0.68 }
+          { kind: "mid", label: "Mid Sweep", dmg: 16, staDrain: 15, manaDrain: 0, delay: 0.68 },
+          { kind: "low", label: "Low Leg Breaker", dmg: 15, staDrain: 14, manaDrain: 0, delay: 0.68 }
         ]
       },
       mana_hexer: {
@@ -552,6 +590,7 @@
         attackInterval: 1.9,
         skills: [
           { kind: "mana_bolt", label: "Mana-Siphon Bolt", dmg: 13, staDrain: 8, manaDrain: 24, delay: 0.75 },
+          { kind: "low", label: "Hex Ground Pulse", dmg: 13, staDrain: 10, manaDrain: 12, delay: 0.72 },
           { kind: "mid", label: "Hex Staff Jab", dmg: 14, staDrain: 11, manaDrain: 10, delay: 0.75 }
         ]
       },
@@ -565,6 +604,7 @@
         attackInterval: 1.85,
         skills: [
           { kind: "feint_high", label: "Delayed Feint Cut", dmg: 19, staDrain: 15, manaDrain: 0, delay: 1.15 },
+          { kind: "low", label: "Delayed Low Trip", dmg: 16, staDrain: 13, manaDrain: 0, delay: 0.92 },
           { kind: "mid", label: "Quick Thrust", dmg: 15, staDrain: 12, manaDrain: 0, delay: 0.62 }
         ]
       },
@@ -579,6 +619,7 @@
         skills: [
           { kind: "arcane_wave", label: "Orcish Cataclysm Wave", dmg: 28, staDrain: 18, manaDrain: 16, delay: 0.72 },
           { kind: "boomerang", label: "Runed Crescent Boomerang", dmg: 25, staDrain: 16, manaDrain: 12, delay: 0.7 },
+          { kind: "low", label: "Abyssal Ground Quake", dmg: 24, staDrain: 16, manaDrain: 14, delay: 0.7 },
           { kind: "high", label: "War-Staff Crush", dmg: 30, staDrain: 20, manaDrain: 0, delay: 0.75 },
           { kind: "mana_bolt", label: "Abyssal Mana Rend", dmg: 22, staDrain: 12, manaDrain: 30, delay: 0.68 }
         ]
@@ -587,28 +628,38 @@
 
     const BOT_RANDOM_POOL = ["shield_guard", "boomerang_ranger", "mana_hexer", "feint_striker"];
 
-    const state = {
-      screen: "map", // "map" | "combat" | "victory" | "defeat"
-      currentNodeId: "start",
-      clearedNodes: new Set(),
-      resolvedObstacles: new Set(),
-      shrinkSteps: 0,
-      player: {
-        hp: 100,
-        maxHp: 100,
-        stamina: 100,
-        maxStamina: 100,
+    function createInitialPlayer() {
+      const saved = loadSavedCharacter();
+      const baseHp = Number(saved?.max_hp) || 100;
+      const baseSta = Number(saved?.max_sta) || 100;
+      return {
+        name: saved?.char_name || "WANDERER",
+        level: Number(saved?.level) || 1,
+        hp: baseHp,
+        maxHp: baseHp,
+        stamina: baseSta,
+        maxStamina: baseSta,
         mana: 100,
         maxMana: 100,
         stunTimer: 0,
         burstTimer: 0,
         dodgeTimer: 0,
         parryTimer: 0,
-        animState: "idle", // idle | slash | boomerang | magic | parry | dodge | burst | hit | ko
+        animState: "idle",
         animTimer: 0,
         x: 165,
         y: 325
-      },
+      };
+    }
+
+    const state = {
+      screen: "map", // "map" | "combat" | "victory" | "defeat"
+      currentNodeId: "start",
+      clearedNodes: new Set(),
+      resolvedObstacles: new Set(),
+      shrinkSteps: 0,
+      graveyardRecorded: false,
+      player: createInitialPlayer(),
       enemy: null,
       activeNodeId: null,
       projectiles: [],
@@ -653,6 +704,14 @@
       p.mana = Math.max(0, Math.min(p.maxMana, p.mana));
     }
 
+    function triggerPermadeath(cause) {
+      state.player.hp = 0;
+      state.player.animState = "ko";
+      state.screen = "defeat";
+      recordCharacterDeathInGraveyard(cause);
+      logMsg(`${state.player.name} has fallen (${cause}). Sent to the Graveyard — create a new character to continue.`, "danger");
+    }
+
     function applyShrinkOnProgress() {
       state.shrinkSteps += 1;
       clampResources();
@@ -663,6 +722,7 @@
     }
 
     function setPlayerAnim(name, duration) {
+      if (state.screen === "defeat") return;
       state.player.animState = name;
       state.player.animTimer = duration;
     }
@@ -704,6 +764,7 @@
         ui.combatTypingBar.style.display = "flex";
       } else {
         ui.modeLabel.textContent = state.screen.toUpperCase();
+        ui.mapControls.style.display = "none";
         ui.combatControls.style.display = "none";
         ui.combatTypingBar.style.display = "none";
       }
@@ -766,7 +827,7 @@
         state.resolvedObstacles.add(node.id);
         logMsg(`Struggled past ${node.label} low on resources (-12 HP).`, "danger");
         if (p.hp <= 0) {
-          state.screen = "defeat";
+          triggerPermadeath(node.label);
         }
       }
       clampResources();
@@ -849,11 +910,7 @@
 
     function damagePlayer(rawDmg, staDrain, manaDrain, sourceLabel) {
       const p = state.player;
-      if (p.burstTimer > 0) {
-        logMsg(`5s BURST INVULNERABLE: ignored ${sourceLabel}!`, "combat");
-        addSpark(p.x + 15, p.y - 45, "#f59e0b", 8);
-        return;
-      }
+      if (state.screen === "defeat") return;
 
       if (p.dodgeTimer > 0) {
         logMsg(`Dodged ${sourceLabel} cleanly!`, "good");
@@ -862,7 +919,7 @@
       }
 
       if (p.parryTimer > 0) {
-        // Parrying drains stamina (high/mid & rapid parries punish stamina)
+        // Parrying drains stamina (high/mid/low & rapid parries punish stamina)
         const parryCost = 10 + Math.round(staDrain * 0.35);
         p.stamina = Math.max(0, p.stamina - parryCost);
         p.parryTimer = 0;
@@ -905,8 +962,7 @@
 
       clampResources();
       if (p.hp <= 0) {
-        state.screen = "defeat";
-        logMsg("You fell in battle. Rest smart and watch your stamina & mana!", "danger");
+        triggerPermadeath(sourceLabel);
       }
       updateHud();
     }
@@ -990,7 +1046,6 @@
       }
       p.stamina -= 6;
       setPlayerAnim("slash", 0.26);
-      // Flying Getsuga-style wave projectile
       state.projectiles.push({
         from: "player",
         type: "wave",
@@ -1014,7 +1069,6 @@
       }
       p.stamina -= 10;
       setPlayerAnim("boomerang", 0.32);
-      // Flying boomerang slash travels out and curves back
       state.projectiles.push({
         from: "player",
         type: "boomerang",
@@ -1085,40 +1139,23 @@
       updateHud();
     }
 
-    function actionBurst() {
-      if (!canAct()) return;
-      const p = state.player;
-      if (p.mana < 25) {
-        logMsg("Not enough mana for 5s Burst (needs 25 MANA).", "danger");
-        return;
-      }
-      p.mana -= 25;
-      p.burstTimer = 5.0; // Full 5 seconds of invulnerability
-      setPlayerAnim("burst", 0.65);
-      addSpark(p.x, p.y - 45, "#f59e0b", 18);
-      logMsg("MUSOU BURST ACTIVE: 5.0s invulnerability—all hits & projectiles ignored!", "combat");
-      clampResources();
-      updateHud();
-    }
-
     function handleChantSubmit() {
       const raw = ui.chantInput.value.trim().toLowerCase();
       ui.chantInput.value = "";
       if (!raw) return;
 
-      if (raw.includes("burst") || raw.includes("musou")) {
-        actionBurst();
-      } else if (raw.includes("boom") || raw.includes("arc")) {
-        actionBoomerang();
-      } else if (raw.includes("parry") || raw.includes("guard")) {
-        actionParry();
-      } else if (raw.includes("dodge") || raw.includes("evade")) {
-        actionDodge();
-      } else if (raw.includes("ignis") || raw.includes("bolt") || raw.includes("magic") || raw.includes("rune")) {
-        actionMagic();
-      } else {
-        // Default typed chant/strike fires a flying slash wave
+      if (raw === "slash") {
         actionSlash();
+      } else if (raw === "boomerang" || raw === "boom") {
+        actionBoomerang();
+      } else if (raw === "rune" || raw === "magic" || raw === "bolt") {
+        actionMagic();
+      } else if (raw === "parry") {
+        actionParry();
+      } else if (raw === "dodge") {
+        actionDodge();
+      } else {
+        logMsg(`Unknown command "${raw}". Available skills: slash, boomerang, rune/magic, parry, dodge.`, "combat");
       }
     }
 
@@ -1133,7 +1170,6 @@
 
       if (e.pendingSkill) {
         e.windupTimer -= dt;
-        // Feint striker briefly pauses/fakes before unleashing
         if (e.pendingSkill.kind === "feint_high" && !e.feintTriggered && e.windupTimer < e.pendingSkill.delay * 0.45) {
           e.feintTriggered = true;
           e.windupTimer += 0.35;
@@ -1142,22 +1178,23 @@
           const sk = e.pendingSkill;
           e.pendingSkill = null;
           e.attackCooldown = e.attackInterval;
-          setEnemyAnim("attack", 0.3);
+          setEnemyAnim("attack", 0.32);
 
-          if (sk.kind === "boomerang" || sk.kind === "arcane_wave" || sk.kind === "mana_bolt") {
+          if (sk.kind === "boomerang" || sk.kind === "arcane_wave" || sk.kind === "mana_bolt" || sk.kind === "orc_rock") {
+            const projY = sk.kind === "orc_rock" ? e.y - 36 : e.y - 46;
             state.projectiles.push({
               from: "enemy",
               type: sk.kind,
               x: e.x - 36,
-              y: e.y - 46,
-              vx: sk.kind === "boomerang" ? -310 : -370,
+              y: projY,
+              vx: sk.kind === "boomerang" ? -310 : sk.kind === "orc_rock" ? -295 : -370,
               phase: sk.kind === "boomerang" ? "out" : "straight",
               minX: state.player.x - 20,
               dmg: sk.dmg,
               staDrain: sk.staDrain,
               manaDrain: sk.manaDrain,
               label: sk.label,
-              color: sk.kind === "boomerang" ? "#fb923c" : "#c084fc"
+              color: sk.kind === "orc_rock" ? "#a3e635" : sk.kind === "boomerang" ? "#fb923c" : "#c084fc"
             });
           } else {
             damagePlayer(sk.dmg, sk.staDrain, sk.manaDrain, sk.label);
@@ -1172,6 +1209,7 @@
         e.pendingSkill = chosen;
         e.windupTimer = chosen.delay;
         e.feintTriggered = false;
+        setEnemyAnim("telegraph", chosen.delay);
         logMsg(`${e.name} telegraphs [${chosen.label}]...`, e.isBoss ? "danger" : "combat");
       }
     }
@@ -1212,7 +1250,6 @@
               state.projectiles.splice(i, 1);
               continue;
             }
-            // Push slightly past so it doesn't double-hit on the exact same frame
             pr.x += pr.vx > 0 ? 22 : -22;
           }
 
@@ -1220,7 +1257,6 @@
             state.projectiles.splice(i, 1);
           }
         } else {
-          // Enemy projectile
           if (pr.type === "boomerang") {
             if (pr.phase === "out") {
               pr.x += pr.vx * dt;
@@ -1269,12 +1305,11 @@
       if (p.dodgeTimer > 0) p.dodgeTimer = Math.max(0, p.dodgeTimer - dt);
       if (p.parryTimer > 0) p.parryTimer = Math.max(0, p.parryTimer - dt);
       if (p.stunTimer > 0) p.stunTimer = Math.max(0, p.stunTimer - dt);
-      if (p.animTimer > 0) {
+      if (p.animTimer > 0 && state.screen !== "defeat") {
         p.animTimer -= dt;
         if (p.animTimer <= 0) p.animState = "idle";
       }
 
-      // Gentle passive stamina/mana trickle in combat
       if (state.screen === "combat" && p.stunTimer <= 0) {
         p.stamina = Math.min(getEffectiveMaxStamina(), p.stamina + 3.2 * dt);
         p.mana = Math.min(p.maxMana, p.mana + 2.4 * dt);
@@ -1285,14 +1320,12 @@
       ctx.fillStyle = "#101724";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      // Subtle lane labels
       ctx.font = "bold 11px system-ui";
       ctx.fillStyle = "#64748b";
       ctx.fillText("TOP: Attrition & Gates (4)", 18, 36);
       ctx.fillText("MID: Straight Gauntlet (3)", 18, 198);
       ctx.fillText("BOT: Randomized / Arcana (4)", 18, 396);
 
-      // Draw edges (including intersections)
       Object.values(NODES).forEach((node) => {
         node.next.forEach((nextId) => {
           const target = NODES[nextId];
@@ -1309,7 +1342,6 @@
 
       const availableIds = new Set(getAvailableNextNodes().map((n) => n.id));
 
-      // Draw nodes
       Object.values(NODES).forEach((node) => {
         const isCurrent = node.id === state.currentNodeId;
         const isAvailable = availableIds.has(node.id);
@@ -1344,103 +1376,114 @@
     function drawStickFighter(x, y, t, anim, opts) {
       const isEnemy = Boolean(opts.isEnemy);
       const dir = isEnemy ? -1 : 1;
-      const bob = anim === "idle" ? Math.sin(t * 5) * 3.5 : 0;
+
+      if (anim === "ko") {
+        ctx.strokeStyle = "#ef4444";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(x - 28 * dir, y - 10, 11, 0, Math.PI * 2);
+        ctx.moveTo(x - 17 * dir, y - 10);
+        ctx.lineTo(x + 24 * dir, y - 6);
+        ctx.stroke();
+        return;
+      }
+
+      const isDodging = !isEnemy && anim === "dodge";
+      const bob = (!isDodging && anim === "idle") ? Math.sin(t * 5) * 3.5 : 0;
+      const telegraphShift = isEnemy && anim === "telegraph" ? Math.sin(t * 26) * 4 : 0;
       const lunge =
         anim === "slash" || anim === "boomerang" || anim === "attack"
-          ? 24 * dir
-          : anim === "dodge"
-          ? 34 * dir
+          ? 22 * dir
+          : anim === "magic"
+          ? 10 * dir
           : anim === "parry"
           ? 10 * dir
           : anim === "hit"
-          ? -14 * dir
-          : 0;
+          ? -12 * dir
+          : telegraphShift;
 
-      const headY = y - 66 + bob;
-      const shoulderY = y - 43 + bob;
-      const hipY = y - 12;
+      const crouch = isDodging ? 14 : 0;
+      const px = (isDodging ? x - 18 * dir : x) + lunge * 0.4;
+      const headY = y - 72 + crouch + bob;
+      const shoulderY = y - 50 + crouch + bob;
+      const hipY = y - 25 + crouch * 0.4;
 
-      // 5-second burst aura
-      if (!isEnemy && opts.burstActive) {
-        ctx.save();
-        ctx.strokeStyle = "#f59e0b";
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.arc(x + lunge * 0.4, y - 38, 44 + Math.sin(t * 16) * 3, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      // Dodge afterimage
-      if (!isEnemy && anim === "dodge") {
+      if (isDodging) {
         ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(x - 24, headY, 10, 0, Math.PI * 2);
+        ctx.arc(x + 8 * dir, y - 58, 10, 0, Math.PI * 2);
         ctx.stroke();
       }
 
-      ctx.strokeStyle = opts.color || "#f8fafc";
+      ctx.strokeStyle = anim === "hit" ? "#ef4444" : (isDodging ? "#38bdf8" : (opts.color || "#f8fafc"));
       ctx.lineWidth = opts.isBoss ? 3.8 : 3;
       ctx.lineCap = "round";
 
       // Head
       ctx.beginPath();
-      ctx.arc(x + lunge * 0.4, headY, opts.isBoss ? 13 : 10.5, 0, Math.PI * 2);
+      ctx.arc(px, headY, opts.isBoss ? 13 : 12, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Orc Mage horned/hood accent
-      if (opts.isBoss) {
-        ctx.strokeStyle = "#c084fc";
+      // Orc tusks / horns on Orc archetypes & Boss
+      if (isEnemy) {
+        ctx.strokeStyle = opts.isBoss ? "#c084fc" : "#a3e635";
         ctx.beginPath();
-        ctx.moveTo(x + lunge * 0.4 - 8, headY - 8);
-        ctx.lineTo(x + lunge * 0.4 - 15, headY - 20);
-        ctx.moveTo(x + lunge * 0.4 + 8, headY - 8);
-        ctx.lineTo(x + lunge * 0.4 + 15, headY - 20);
+        ctx.moveTo(px - 6 * dir, headY + 4);
+        ctx.lineTo(px - 11 * dir, headY - 4);
+        ctx.moveTo(px + 6 * dir, headY + 4);
+        ctx.lineTo(px + 11 * dir, headY - 4);
         ctx.stroke();
-        ctx.strokeStyle = opts.color;
+        ctx.strokeStyle = anim === "hit" ? "#ef4444" : opts.color;
       }
 
       // Torso
       ctx.beginPath();
-      ctx.moveTo(x + lunge * 0.4, headY + 11);
-      ctx.lineTo(x, hipY);
+      ctx.moveTo(px, headY + 12);
+      ctx.lineTo(x - lunge * 0.25, hipY);
       ctx.stroke();
 
-      // Legs
-      const stride = anim === "idle" ? Math.sin(t * 4.5) * 4 : 11;
+      // Arms
       ctx.beginPath();
-      ctx.moveTo(x, hipY);
-      ctx.lineTo(x - 12 * dir - stride * dir, y);
-      ctx.moveTo(x, hipY);
-      ctx.lineTo(x + 12 * dir + stride * dir, y);
-      ctx.stroke();
-
-      // Arms / Weapon / Magic pose
-      ctx.beginPath();
-      ctx.moveTo(x + lunge * 0.4, shoulderY);
+      ctx.moveTo(px - lunge * 0.1, shoulderY);
       if (anim === "slash" || anim === "attack") {
-        ctx.lineTo(x + (36 + lunge) * dir, shoulderY - 8);
+        ctx.lineTo(px + 30 * dir, shoulderY - 8);
+      } else if (anim === "boomerang") {
+        ctx.lineTo(px + 28 * dir, shoulderY - 14);
       } else if (anim === "parry") {
-        ctx.lineTo(x + (26 + lunge) * dir, shoulderY - 14);
+        ctx.lineTo(px + 26 * dir, shoulderY - 14);
         ctx.stroke();
         ctx.strokeStyle = "#38bdf8";
         ctx.beginPath();
-        ctx.arc(x + (32 + lunge) * dir, shoulderY - 10, 15, -0.8, 0.8);
+        ctx.arc(px + 32 * dir, shoulderY - 10, 15, -0.85, 0.85);
         ctx.stroke();
-      } else if (anim === "magic" || anim === "burst") {
-        ctx.lineTo(x + 24 * dir, shoulderY - 24);
+      } else if (anim === "magic") {
+        ctx.lineTo(px + 22 * dir, shoulderY - 20);
         ctx.stroke();
-        ctx.strokeStyle = anim === "burst" ? "#f59e0b" : "#c084fc";
+        ctx.strokeStyle = "#c084fc";
         ctx.beginPath();
-        ctx.arc(x + 32 * dir, shoulderY - 24, 9, 0, Math.PI * 2);
+        ctx.arc(px + 30 * dir, shoulderY - 20, 9, 0, Math.PI * 2);
         ctx.stroke();
       } else {
-        ctx.lineTo(x + 18 * dir, shoulderY + 10);
+        ctx.lineTo(px + 22 * dir, shoulderY + 8 - bob * 0.5);
       }
       ctx.stroke();
 
-      // Pure HTML/Canvas shield drawn in front of shielded enemies (no external image assets)
+      // Legs
+      const isLowAttack = isEnemy && opts.pendingKind === "low";
+      const stride = anim === "idle" ? Math.sin(t * 4.5) * 3.5 : (isDodging ? 12 : 6);
+      ctx.beginPath();
+      ctx.moveTo(x - lunge * 0.25, hipY);
+      ctx.lineTo(x - lunge * 0.25 - 12 * dir - stride * dir, y);
+      ctx.moveTo(x - lunge * 0.25, hipY);
+      if (isLowAttack) {
+        ctx.lineTo(x - lunge * 0.25 + 26 * dir, y - 4);
+      } else {
+        ctx.lineTo(x - lunge * 0.25 + 12 * dir + stride * dir, y);
+      }
+      ctx.stroke();
+
+      // Shield in front of shielded enemies
       if (isEnemy && opts.hasShield && opts.shieldHp > 0) {
         const sx = x - 34;
         const sy = y - 44;
@@ -1460,7 +1503,6 @@
       ctx.fillStyle = "#0e1522";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      // Arena floor
       ctx.strokeStyle = "#334155";
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -1474,12 +1516,6 @@
         burstActive: p.burstTimer > 0
       });
 
-      if (p.burstTimer > 0) {
-        ctx.fillStyle = "#fbbf24";
-        ctx.font = "bold 12px system-ui";
-        ctx.fillText(`BURST INVULN: ${p.burstTimer.toFixed(1)}s`, p.x - 42, p.y - 98);
-      }
-
       const e = state.enemy;
       if (e) {
         drawStickFighter(e.x, e.y, state.time, e.animState, {
@@ -1487,10 +1523,10 @@
           isBoss: e.isBoss,
           color: e.isBoss ? "#f59e0b" : "#fca5a5",
           hasShield: e.hasShield,
-          shieldHp: e.shieldHp
+          shieldHp: e.shieldHp,
+          pendingKind: e.pendingSkill?.kind
         });
 
-        // Enemy HP & Shield bars
         ctx.fillStyle = "#1e293b";
         ctx.fillRect(e.x - 65, 42, 130, 10);
         ctx.fillStyle = e.isBoss ? "#f59e0b" : "#ef4444";
@@ -1502,7 +1538,7 @@
 
         if (e.hasShield && e.shieldHp > 0) {
           ctx.fillStyle = "#93c5fd";
-          ctx.fillText(`Shield: ${Math.ceil(e.shieldHp)}/${e.shieldHp > 0 ? e.shieldHp : 0}`, e.x - 45, 66);
+          ctx.fillText(`Shield: ${Math.ceil(e.shieldHp)}`, e.x - 30, 66);
         }
 
         if (e.pendingSkill) {
@@ -1511,7 +1547,6 @@
         }
       }
 
-      // Projectiles
       state.projectiles.forEach((pr) => {
         ctx.save();
         ctx.strokeStyle = pr.color;
@@ -1538,7 +1573,6 @@
         ctx.restore();
       });
 
-      // Sparks
       state.sparks.forEach((sp) => {
         ctx.fillStyle = sp.color;
         ctx.globalAlpha = Math.max(0, sp.life / sp.maxLife);
@@ -1548,61 +1582,52 @@
     }
 
     function drawEndBanner() {
-      ctx.fillStyle = "rgba(10, 14, 22, 0.78)";
+      ctx.fillStyle = "rgba(10, 14, 22, 0.82)";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.fillStyle = state.screen === "victory" ? "#4ade80" : "#f87171";
-      ctx.font = "bold 28px system-ui";
+      ctx.font = "bold 26px system-ui";
       ctx.textAlign = "center";
       ctx.fillText(
-        state.screen === "victory" ? "QUEST 1 VICTORY — ORC MAGE FALLEN" : "FALLEN IN THE CHRONICLES",
+        state.screen === "victory"
+          ? "QUEST 1 VICTORY — ORC MAGE FALLEN"
+          : `${state.player.name} HAS FALLEN — GRAVEYARD RECORDED`,
         canvas.width / 2,
-        canvas.height / 2 - 10
+        canvas.height / 2 - 12
       );
       ctx.fillStyle = "#cbd5e1";
       ctx.font = "14px system-ui";
-      ctx.fillText("Click 'Restart Quest' to run Quest 1 again.", canvas.width / 2, canvas.height / 2 + 22);
+      ctx.fillText(
+        state.screen === "victory"
+          ? "Quest 1 complete. Return to the Chronicles or open another quest."
+          : "No restarts allowed for a fallen run. Create a new character to begin again.",
+        canvas.width / 2,
+        canvas.height / 2 + 18
+      );
       ctx.textAlign = "left";
     }
 
-    function resetQuest() {
+    function initQuest() {
       state.screen = "map";
       state.currentNodeId = "start";
       state.clearedNodes.clear();
       state.resolvedObstacles.clear();
       state.shrinkSteps = 0;
+      state.graveyardRecorded = false;
       state.enemy = null;
       state.projectiles = [];
       state.sparks = [];
-      state.player = {
-        hp: 100,
-        maxHp: 100,
-        stamina: 100,
-        maxStamina: 100,
-        mana: 100,
-        maxMana: 100,
-        stunTimer: 0,
-        burstTimer: 0,
-        dodgeTimer: 0,
-        parryTimer: 0,
-        animState: "idle",
-        animTimer: 0,
-        x: 165,
-        y: 325
-      };
+      state.player = createInitialPlayer();
       ui.logBox.innerHTML = "";
-      logMsg("Quest 1 started: 4 Top, 4 Bottom, 3 Mid = 11 encounters. Pick a path or Rest.", "good");
+      logMsg(`Quest 1 started as ${state.player.name} (4 Top, 4 Bottom, 3 Mid = 11 encounters).`, "good");
       updateHud();
     }
 
-    // Button listeners
     ui.restBtn.onclick = restAtCamp;
-    ui.resetRunBtn.onclick = resetQuest;
     ui.slashBtn.onclick = actionSlash;
     ui.boomerangBtn.onclick = actionBoomerang;
     ui.magicBtn.onclick = actionMagic;
     ui.parryBtn.onclick = actionParry;
     ui.dodgeBtn.onclick = actionDodge;
-    ui.burstBtn.onclick = actionBurst;
     ui.fleeBtn.onclick = () => {
       if (state.screen !== "combat") return;
       state.screen = "map";
@@ -1634,7 +1659,6 @@
         else if (k === "r") actionMagic();
         else if (k === "f") actionParry();
         else if (k === "d") actionDodge();
-        else if (k === "b") actionBurst();
       }
     });
 
@@ -1667,7 +1691,7 @@
       requestAnimationFrame(frame);
     }
 
-    resetQuest();
+    initQuest();
     requestAnimationFrame(frame);
   </script>
 </body>
