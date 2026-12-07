@@ -23,8 +23,8 @@
 
     body {
       background:
-        radial-gradient(circle at 15% 0%, rgba(34, 211, 238, 0.14), transparent 45%),
-        radial-gradient(circle at 85% 10%, rgba(244, 63, 94, 0.14), transparent 45%),
+        radial-gradient(circle at 15% 0%, rgba(34, 211, 238, 0.12), transparent 45%),
+        radial-gradient(circle at 85% 10%, rgba(244, 63, 94, 0.12), transparent 45%),
         var(--bg-void);
       color: var(--text-main);
       font-family: Consolas, "Courier New", monospace;
@@ -63,7 +63,7 @@
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      background: linear-gradient(90deg, rgba(244, 63, 94, 0.28), rgba(34, 211, 238, 0.22));
+      background: linear-gradient(90deg, rgba(244, 63, 94, 0.25), rgba(34, 211, 238, 0.2));
       border-left: 4px solid var(--accent-pink);
       padding: 5px 12px;
       transform: skewX(-10deg);
@@ -192,7 +192,7 @@
 
     .stats-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
       gap: 8px;
       margin-top: 8px;
     }
@@ -286,22 +286,6 @@
     }
     .osu-drawer.open { display: grid; }
 
-    .piu-shelf-header {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px;
-      padding: 6px 10px;
-      background: linear-gradient(90deg, rgba(244, 63, 94, 0.16), rgba(34, 211, 238, 0.12));
-      border-left: 3px solid var(--accent-pink);
-      border-radius: 4px;
-      font-size: 0.74rem;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: #e2e8f0;
-    }
-
     .osu-grid {
       display: grid;
       grid-template-columns: 1.1fr 1fr;
@@ -319,31 +303,25 @@
       overflow-y: auto;
       padding: 6px;
       display: grid;
-      gap: 6px;
+      gap: 5px;
     }
 
     .song-item {
       text-align: left;
       width: 100%;
-      background: linear-gradient(135deg, #101829, #0c1220);
+      background: #101829;
       border: 1px solid #22324f;
-      border-left: 4px solid var(--accent-cyan);
+      border-left: 3px solid #334155;
       border-radius: 4px;
-      padding: 8px 10px;
+      padding: 7px 9px;
       display: grid;
       gap: 2px;
-      transform: skewX(-6deg);
-    }
-
-    .song-item > * {
-      transform: skewX(6deg);
     }
 
     .song-item.selected {
-      background: linear-gradient(90deg, rgba(244, 63, 94, 0.24), rgba(34, 211, 238, 0.18));
-      border-color: var(--accent-pink);
-      border-left-color: var(--accent-amber);
-      box-shadow: 0 0 12px rgba(244, 63, 94, 0.22);
+      background: linear-gradient(90deg, rgba(34, 211, 238, 0.18), rgba(244, 63, 94, 0.14));
+      border-color: var(--accent-cyan);
+      border-left-color: var(--accent-pink);
     }
 
     .song-item-title { font-size: 0.82rem; font-weight: bold; color: #f8fafc; }
@@ -352,7 +330,7 @@
     .preview-stage {
       position: relative;
       min-height: 220px;
-      background: radial-gradient(circle at top right, rgba(34, 211, 238, 0.14), #070a11 70%);
+      background: #070a11;
       border: 1px solid #263654;
       border-radius: 5px;
       overflow: hidden;
@@ -375,7 +353,7 @@
     .preview-scrim {
       position: relative;
       z-index: 2;
-      background: linear-gradient(180deg, rgba(7, 10, 17, 0.18) 0%, rgba(7, 10, 17, 0.94) 70%);
+      background: linear-gradient(180deg, rgba(7, 10, 17, 0.18) 0%, rgba(7, 10, 17, 0.92) 70%);
       padding: 10px;
       display: grid;
       gap: 6px;
@@ -497,7 +475,6 @@
         <div class="stat-box"><div class="stat-label">DISCORD ID</div><div class="stat-val" id="s-discord">Not logged in</div></div>
         <div class="stat-box"><div class="stat-label">CHARACTER</div><div class="stat-val" id="s-name">—</div></div>
         <div class="stat-box"><div class="stat-label">STATUS</div><div class="stat-val" id="s-status">—</div></div>
-        <div class="stat-box"><div class="stat-label">HUNGER</div><div class="stat-val" id="s-hunger">—</div></div>
         <div class="stat-box"><div class="stat-label">LV / XP</div><div class="stat-val" id="s-lv">—</div></div>
         <div class="stat-box"><div class="stat-label">GOLD</div><div class="stat-val" id="s-gold">—</div></div>
         <div class="stat-box"><div class="stat-label">STR / INT / AGI / LCK</div><div class="stat-val" id="s-core">—</div></div>
@@ -507,7 +484,6 @@
         <a href="https://palminera.github.io/palminera/char-create.html" target="_blank" rel="noopener">Character Create</a>
         <a href="https://palminera.github.io/palminera/palminera-tutorial.html" target="_blank" rel="noopener">Tutorial 1</a>
         <a href="https://palminera.github.io/palminera/graveyard.html" target="_blank" rel="noopener">Graveyard</a>
-        <button type="button" id="btn-feed-char" disabled>Feed +25 (5g)</button>
         <span class="warn" id="auth-gate-note">Log in with Discord first to unlock runs &amp; rewards.</span>
       </div>
     </div>
@@ -517,7 +493,7 @@
         <div class="controls">
           <button type="button" class="mode-pill active" id="mode-survival-btn">Survival Mode</button>
           <button type="button" class="mode-pill" id="mode-osu-btn">osu! Mode</button>
-          <button type="button" id="btn-toggle-drawer" style="display:none;">Song / Sim Shelf</button>
+          <button type="button" id="btn-toggle-drawer" style="display:none;">Song Picker</button>
         </div>
         <div class="controls">
           <button id="btn-run-toggle" class="btn-arcade-hot" disabled>Start Play</button>
@@ -551,31 +527,27 @@
       </div>
 
       <div class="osu-drawer" id="osu-drawer">
-        <div class="piu-shelf-header">
-          <span>PIU RISE-STYLE ARCADE SHELF // BUILT-IN SIM + LOCAL .OSU</span>
-          <span class="muted">No external asset pack required</span>
-        </div>
-
         <div class="row">
           <div class="controls">
             <button type="button" id="btn-pick-folder" class="btn-neon">Pick .osu Folder(s)</button>
             <input type="file" id="dir-fallback-input" webkitdirectory directory multiple style="display:none;" />
             <input type="file" id="multi-file-input" multiple accept=".osu,.mp3,.ogg,.wav,.jpg,.jpeg,.png,.webp,.mp4,.webm" style="max-width:210px;" />
-            <button type="button" id="btn-load-sim-preset">Use Sim Preset</button>
             <button type="button" id="btn-stop-preview">Stop Preview</button>
           </div>
-          <div class="muted" id="folder-scan-status">Sim Preset active — works without song files or pick a local folder.</div>
+          <div class="muted" id="folder-scan-status">Pick an osu! song folder to load songs, audio, banner &amp; video.</div>
         </div>
 
         <div class="osu-grid">
-          <div class="song-list-box" id="song-list"></div>
+          <div class="song-list-box" id="song-list">
+            <div class="muted" style="padding:8px;">No song folders loaded yet. Pick a folder or paste [HitObjects] below.</div>
+          </div>
 
           <div class="preview-stage" id="preview-stage">
             <img id="preview-banner" class="preview-banner" alt="Song Banner" />
             <video id="preview-video" class="preview-video" muted loop playsinline></video>
             <div class="preview-scrim">
-              <div class="preview-title" id="preview-title">SIM PRESET // 4K STREAM &amp; HOLD</div>
-              <div class="muted" id="preview-meta">Built-in rhythm simulation • No song download needed</div>
+              <div class="preview-title" id="preview-title">NO BEATMAP SELECTED</div>
+              <div class="muted" id="preview-meta">Audio: ./survival-piano.mp3</div>
               <div class="diff-pills" id="diff-pills"></div>
             </div>
           </div>
@@ -622,19 +594,6 @@
     const CACHE_KEY = "chant_deflect_active_char";
     const SESSION_KEY = "palminera_discord_session";
     const OSU_STORAGE_KEY = "palminera_custom_osu_raw";
-    const HUNGER_STORAGE_KEY = "palminera_char_hunger_map";
-
-    const SIM_PRESET_OSU = `[HitObjects]
-64,192,1800,1,0,0:0:0:0:
-192,192,2150,128,0,2850:0:0:0:0:
-320,192,2500,1,0,0:0:0:0:
-448,192,3200,1,0,0:0:0:0:
-192,192,3600,1,0,0:0:0:0:
-64,192,4000,128,0,4650:0:0:0:0:
-320,192,4350,1,0,0:0:0:0:
-448,192,4700,1,0,0:0:0:0:
-192,192,5100,1,0,0:0:0:0:
-320,192,5500,128,0,6200:0:0:0:0:`;
 
     const BASE_BPM = 150;
     const THIRTY_SEC_MS = 30000;
@@ -642,7 +601,6 @@
     const HIT_WINDOW_MS = 140;
 
     let session = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
-    let hungerMap = JSON.parse(localStorage.getItem(HUNGER_STORAGE_KEY) || "{}");
     let characters = [];
     let activeChar = null;
     let currentMode = "survival";
@@ -652,7 +610,6 @@
     const btnLogin = document.getElementById("btn-discord-login");
     const btnLogout = document.getElementById("btn-discord-logout");
     const btnSync = document.getElementById("btn-sync");
-    const btnFeedChar = document.getElementById("btn-feed-char");
     const btnRunToggle = document.getElementById("btn-run-toggle");
     const gateNote = document.getElementById("auth-gate-note");
 
@@ -677,7 +634,6 @@
     const btnPickFolder = document.getElementById("btn-pick-folder");
     const dirFallbackInput = document.getElementById("dir-fallback-input");
     const multiFileInput = document.getElementById("multi-file-input");
-    const btnLoadSimPreset = document.getElementById("btn-load-sim-preset");
     const btnStopPreview = document.getElementById("btn-stop-preview");
     const folderScanStatus = document.getElementById("folder-scan-status");
     const songListEl = document.getElementById("song-list");
@@ -728,26 +684,6 @@
     let activeBannerUrl = null;
     let activeVideoUrl = null;
 
-    function getCharHunger(ch) {
-      if (!ch?.id) return 100;
-      const key = String(ch.id);
-      if (typeof hungerMap[key] !== "number") {
-        hungerMap[key] = 100;
-        localStorage.setItem(HUNGER_STORAGE_KEY, JSON.stringify(hungerMap));
-      }
-      return hungerMap[key];
-    }
-
-    function adjustCharHunger(ch, delta) {
-      if (!ch?.id) return 100;
-      const key = String(ch.id);
-      const cur = getCharHunger(ch);
-      const next = Math.max(0, Math.min(100, Math.round(cur + delta)));
-      hungerMap[key] = next;
-      localStorage.setItem(HUNGER_STORAGE_KEY, JSON.stringify(hungerMap));
-      return next;
-    }
-
     function setMode(nextMode) {
       if (running) return;
       currentMode = nextMode;
@@ -768,14 +704,6 @@
         activeAudioName = songLibrary[selectedSongIdx].audioLabel;
         audioBuffer = null;
         audioBufferKey = "";
-      } else {
-        activeAudioFileObj = null;
-        activeAudioName = "Sim Clock (No Song File)";
-        audioBuffer = null;
-        audioBufferKey = "";
-        if (customChartNotes.length === 0) {
-          loadSimPreset(false);
-        }
       }
       updateActiveReadout();
     }
@@ -783,10 +711,7 @@
     modeSurvivalBtn.addEventListener("click", () => setMode("survival"));
     modeOsuBtn.addEventListener("click", () => setMode("osu"));
     btnToggleDrawer.addEventListener("click", () => {
-      if (currentMode === "osu") {
-        osuDrawer.classList.toggle("open");
-        renderSongList();
-      }
+      if (currentMode === "osu") osuDrawer.classList.toggle("open");
     });
 
     function syncNoteSpeedButtons(val) {
@@ -994,25 +919,6 @@
       return true;
     }
 
-    function loadSimPreset(saveToStorage = false) {
-      selectedSongIdx = -1;
-      clearMediaPreviews();
-      activeAudioFileObj = null;
-      activeAudioName = "Sim Clock (No Song File)";
-      audioBuffer = null;
-      audioBufferKey = "";
-      osuTextInput.value = SIM_PRESET_OSU;
-      applyOsuRawText(SIM_PRESET_OSU, saveToStorage);
-      customChartTitle = "RISE Sim Preset // 4K Hold Lab";
-      previewTitle.textContent = "RISE SIM PRESET // 4K HOLD LAB";
-      previewMeta.textContent = "No external song needed • Includes tap + hold notes";
-      diffPillsEl.innerHTML = '<span class="diff-pill active">SIM 4K (10 notes)</span>';
-      folderScanStatus.textContent = "Sim Preset active — ready to play without a song file.";
-      renderSongList();
-      updateActiveReadout();
-    }
-
-    btnLoadSimPreset.addEventListener("click", () => loadSimPreset(true));
     btnParseOsu.addEventListener("click", () => applyOsuRawText(osuTextInput.value, true));
     osuFileInput.addEventListener("change", async (e) => {
       const file = e.target.files?.[0];
@@ -1027,7 +933,7 @@
       osuTextInput.value = "";
       osuFileInput.value = "";
       localStorage.removeItem(OSU_STORAGE_KEY);
-      osuStatus.textContent = "Cleared chart text.";
+      osuStatus.textContent = "Cleared manual .osu chart.";
       updateActiveReadout();
     });
 
@@ -1098,7 +1004,7 @@
           song.audioCandidates[0] ||
           null;
         song.audioFile = matchedAudio ? matchedAudio.file : null;
-        song.audioLabel = matchedAudio ? matchedAudio.baseName : "Sim Clock (No Song File)";
+        song.audioLabel = matchedAudio ? matchedAudio.baseName : DEFAULT_AUDIO_FILE;
 
         const matchedBg =
           song.imageCandidates.find((img) => img.baseName.toLowerCase() === song.preferredBgName.toLowerCase()) ||
@@ -1129,7 +1035,7 @@
       } else {
         const chartText = customChartNotes.length > 0
           ? `${customChartTitle} (${customChartNotes.length} notes)`
-          : "No chart loaded";
+          : "No .osu chart loaded";
         activeTrackReadout.textContent = `Mode: osu! • Audio: ${activeAudioName} • Chart: ${chartText}`;
       }
     }
@@ -1163,7 +1069,7 @@
       }
 
       activeAudioFileObj = song.audioFile || null;
-      activeAudioName = song.audioLabel || "Sim Clock (No Song File)";
+      activeAudioName = song.audioLabel || DEFAULT_AUDIO_FILE;
       audioBuffer = null;
       audioBufferKey = "";
 
@@ -1181,16 +1087,10 @@
 
     function renderSongList() {
       songListEl.innerHTML = "";
-
-      const simBtn = document.createElement("button");
-      simBtn.type = "button";
-      simBtn.className = `song-item${selectedSongIdx === -1 ? " selected" : ""}`;
-      simBtn.innerHTML =
-        `<div class="song-item-title">RISE SIM PRESET // NO SONG REQUIRED</div>` +
-        `<div class="song-item-meta">Built-in 4K tap + hold simulation • Zero downloads</div>`;
-      simBtn.addEventListener("click", () => loadSimPreset(false));
-      songListEl.appendChild(simBtn);
-
+      if (songLibrary.length === 0) {
+        songListEl.innerHTML = '<div class="muted" style="padding:8px;">No song folders loaded yet.</div>';
+        return;
+      }
       songLibrary.forEach((song, idx) => {
         const btn = document.createElement("button");
         btn.type = "button";
@@ -1205,10 +1105,7 @@
 
     function renderDiffPills() {
       diffPillsEl.innerHTML = "";
-      if (selectedSongIdx < 0) {
-        diffPillsEl.innerHTML = '<span class="diff-pill active">SIM 4K (10 notes)</span>';
-        return;
-      }
+      if (selectedSongIdx < 0) return;
       const song = songLibrary[selectedSongIdx];
       song.diffs.forEach((d, idx) => {
         const pill = document.createElement("button");
@@ -1275,12 +1172,6 @@
     });
 
     async function ensureAudioReady() {
-      if (currentMode === "osu" && !activeAudioFileObj) {
-        audioBuffer = null;
-        audioBufferKey = "";
-        loopDurationMs = Math.max(4000, customChartEndMs);
-        return;
-      }
       if (!audioCtx) {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         audioCtx = new AudioCtx();
@@ -1290,7 +1181,7 @@
       }
       const key = currentMode === "survival"
         ? `survival:${DEFAULT_AUDIO_FILE}`
-        : `osu:${activeAudioFileObj.name}:${activeAudioFileObj.size}:${activeAudioFileObj.lastModified}`;
+        : `osu:${activeAudioFileObj ? `${activeAudioFileObj.name}:${activeAudioFileObj.size}:${activeAudioFileObj.lastModified}` : DEFAULT_AUDIO_FILE}`;
 
       if (!audioBuffer || audioBufferKey !== key) {
         let arrBuf;
@@ -1397,7 +1288,7 @@
         src.start(0, 0);
       } else {
         usingAudioClock = false;
-        const dur = currentMode === "survival" ? THIRTY_SEC_MS : Math.max(3000, customChartEndMs);
+        const dur = currentMode === "survival" ? THIRTY_SEC_MS : Math.max(2500, customChartEndMs);
         fallbackTimer = setTimeout(() => {
           if (running) onEndedCb();
         }, dur / Math.max(0.5, activeRate));
@@ -1487,7 +1378,7 @@
 
     function formatDisplayStatus(rawStatus) {
       if (!rawStatus) return "—";
-      if (String(rawStatus).toLowerCase() === "alive") return "fine";
+      if (String(rawStatus).toLowerCase() === "alive") return "online";
       return String(rawStatus);
     }
 
@@ -1498,7 +1389,6 @@
       renderDiscordIdentity();
       document.getElementById("s-name").textContent = ch ? ch.char_name : "—";
       document.getElementById("s-status").textContent = ch ? formatDisplayStatus(ch.status) : "—";
-      document.getElementById("s-hunger").textContent = ch ? `${getCharHunger(ch)}%` : "—";
       document.getElementById("s-lv").textContent = ch ? `Lv.${ch.level} (${ch.xp} XP)` : "—";
       document.getElementById("s-gold").textContent = ch ? `${ch.gold}g` : "—";
       document.getElementById("s-core").textContent = ch
@@ -1511,9 +1401,8 @@
       charSelect.disabled = !loggedIn || characters.length === 0;
       btnSync.disabled = !loggedIn;
 
-      const isAlive = Boolean(loggedIn && activeChar && activeChar.status === "alive");
-      btnRunToggle.disabled = !isAlive && !running;
-      btnFeedChar.disabled = !isAlive || running || Number(activeChar?.gold || 0) < 5 || getCharHunger(activeChar) >= 100;
+      const canPlay = Boolean(loggedIn && activeChar && activeChar.status === "alive");
+      btnRunToggle.disabled = !canPlay && !running;
 
       if (!loggedIn) {
         gateNote.textContent = "Log in with Discord first to unlock runs & rewards.";
@@ -1522,38 +1411,9 @@
       } else if (activeChar.status !== "alive") {
         gateNote.textContent = `${activeChar.char_name} is "${formatDisplayStatus(activeChar.status)}". Create a new character to play.`;
       } else {
-        const h = getCharHunger(activeChar);
-        gateNote.textContent = h < 35
-          ? `Ready as ${activeChar.char_name} (getting hungry: ${h}%).`
-          : `Ready as ${activeChar.char_name}.`;
+        gateNote.textContent = `Ready as ${activeChar.char_name}.`;
       }
     }
-
-    btnFeedChar.addEventListener("click", async () => {
-      if (!activeChar || activeChar.status !== "alive" || running) return;
-      const cost = 5;
-      if (Number(activeChar.gold || 0) < cost) return;
-      const nextGold = Number(activeChar.gold || 0) - cost;
-      try {
-        btnFeedChar.disabled = true;
-        syncStatus.textContent = `Feeding ${activeChar.char_name} (-${cost}g)...`;
-        const res = await fetch(`${API_BASE}/api/characters/${encodeURIComponent(activeChar.id)}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            discord_id: session.discord_id,
-            gold: nextGold
-          })
-        });
-        if (!res.ok) throw new Error(`PATCH failed (${res.status})`);
-        adjustCharHunger(activeChar, 25);
-        await syncCharacters();
-        syncStatus.textContent = `Fed ${activeChar.char_name} (+25% hunger, -${cost}g).`;
-      } catch (err) {
-        syncStatus.textContent = `Feed error: ${err.message}`;
-        renderCharacter(activeChar);
-      }
-    });
 
     async function syncCharacters() {
       if (!session?.discord_id) {
@@ -1723,9 +1583,6 @@
       const endedMaxCombo = maxCombo;
       combo = 0;
       tiles = [];
-      if (activeChar && endedHits > 0) {
-        adjustCharHunger(activeChar, -5);
-      }
       renderCharacter(activeChar);
 
       endTitle.textContent = isDeath ? "YOU DIED" : "RUN COMPLETE";
@@ -1744,7 +1601,8 @@
         return;
       }
       if (currentMode === "osu" && customChartNotes.length === 0) {
-        loadSimPreset(false);
+        summaryEl.textContent = "Load an .osu folder or paste [HitObjects] before starting osu! Mode.";
+        return;
       }
 
       dismissEndOverlay();
@@ -1767,9 +1625,7 @@
       updateHud();
 
       try {
-        if (currentMode === "survival" || activeAudioFileObj) {
-          summaryEl.textContent = `Loading ${currentMode === "survival" ? DEFAULT_AUDIO_FILE : activeAudioName}...`;
-        }
+        summaryEl.textContent = `Loading ${currentMode === "survival" ? DEFAULT_AUDIO_FILE : activeAudioName}...`;
         await ensureAudioReady();
       } catch (err) {
         summaryEl.textContent = `Audio warning (${err.message}) — running clock fallback.`;
@@ -1950,19 +1806,35 @@
       return survivalStepMs();
     }
 
-    function projectLaneX(laneIdx, yNorm, use3D) {
+    // Project SEKAI-style slanted perspective: depth compresses near the top horizon and widens toward the judgment line
+    function projectSekaiPoint(laneIdx, progress, hitLineY, use3D) {
       const laneW = canvas.width / 4;
       const rawLeft = laneIdx * laneW;
       const rawRight = rawLeft + laneW;
+      const clampedP = Math.max(-0.15, Math.min(1.15, progress));
+
       if (!use3D) {
-        return { left: rawLeft, right: rawRight, width: laneW };
+        return {
+          y: clampedP * hitLineY,
+          left: rawLeft,
+          right: rawRight,
+          width: laneW
+        };
       }
-      // Subtle Project SEKAI-inspired perspective: narrower near the top, wider near the hit line
+
+      const topY = 24;
+      const depthCurve = Math.pow(Math.max(0, clampedP), 1.65);
+      const y = topY + depthCurve * (hitLineY - topY);
       const centerX = canvas.width * 0.5;
-      const scale = 0.72 + Math.max(0, Math.min(1, yNorm)) * 0.28;
-      const left = centerX + (rawLeft - centerX) * scale;
-      const right = centerX + (rawRight - centerX) * scale;
-      return { left, right, width: right - left };
+      const perspectiveScale = 0.36 + depthCurve * 0.64;
+      const left = centerX + (rawLeft - centerX) * perspectiveScale;
+      const right = centerX + (rawRight - centerX) * perspectiveScale;
+      return {
+        y,
+        left,
+        right,
+        width: right - left
+      };
     }
 
     function frame(nowPerfMs) {
@@ -2017,18 +1889,19 @@
 
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       const use3D = Boolean(view3dToggle.checked);
-      const hitLineY = canvas.height - 46;
+      const hitLineY = canvas.height - 48;
 
       for (let i = 0; i < 4; i++) {
-        const topSeg = projectLaneX(i, 0, use3D);
-        const botSeg = projectLaneX(i, hitLineY / canvas.height, use3D);
+        const topSeg = projectSekaiPoint(i, 0, hitLineY, use3D);
+        const botSeg = projectSekaiPoint(i, 1, hitLineY, use3D);
+        const endSeg = projectSekaiPoint(i, 1.12, hitLineY, use3D);
         const lit = running && ((i === flashLane && nowPerfMs < flashUntilMs) || heldLanes[i]);
 
         ctx.beginPath();
-        ctx.moveTo(topSeg.left, 0);
-        ctx.lineTo(topSeg.right, 0);
-        ctx.lineTo(botSeg.right, canvas.height);
-        ctx.lineTo(botSeg.left, canvas.height);
+        ctx.moveTo(topSeg.left, topSeg.y);
+        ctx.lineTo(topSeg.right, topSeg.y);
+        ctx.lineTo(endSeg.right, endSeg.y);
+        ctx.lineTo(endSeg.left, endSeg.y);
         ctx.closePath();
         ctx.fillStyle = lit ? "#162b47" : "#0a0f18";
         ctx.fill();
@@ -2037,20 +1910,20 @@
 
         const pad = Math.min(14, botSeg.width * 0.08);
         ctx.strokeStyle = "#334566";
-        ctx.strokeRect(botSeg.left + pad, hitLineY - 14, Math.max(12, botSeg.width - pad * 2), 28);
+        ctx.strokeRect(botSeg.left + pad, botSeg.y - 14, Math.max(12, botSeg.width - pad * 2), 28);
 
         ctx.fillStyle = "#94a3b8";
         ctx.font = "14px Consolas";
-        ctx.fillText(LANE_LABELS[i], (botSeg.left + botSeg.right) * 0.5 - 4, hitLineY + 29);
+        ctx.fillText(LANE_LABELS[i], (botSeg.left + botSeg.right) * 0.5 - 4, botSeg.y + 29);
       }
 
-      const lineLeft = projectLaneX(0, hitLineY / canvas.height, use3D).left;
-      const lineRight = projectLaneX(3, hitLineY / canvas.height, use3D).right;
+      const lineLeftSeg = projectSekaiPoint(0, 1, hitLineY, use3D);
+      const lineRightSeg = projectSekaiPoint(3, 1, hitLineY, use3D);
       ctx.strokeStyle = "#22d3ee";
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.moveTo(lineLeft, hitLineY);
-      ctx.lineTo(lineRight, hitLineY);
+      ctx.moveTo(lineLeftSeg.left, lineLeftSeg.y);
+      ctx.lineTo(lineRightSeg.right, lineRightSeg.y);
       ctx.stroke();
       ctx.lineWidth = 1;
 
@@ -2082,23 +1955,36 @@
             continue;
           }
 
-          const headY = t.holding ? hitLineY : (1 - timeUntilHit / winMs) * hitLineY;
-          const tailY = (1 - timeUntilEnd / winMs) * hitLineY;
-          const headSeg = projectLaneX(t.lane, headY / canvas.height, use3D);
-          const pad = Math.min(14, headSeg.width * 0.08);
-          const x = headSeg.left + pad;
-          const w = Math.max(12, headSeg.width - pad * 2);
+          const headProgress = t.holding ? 1 : (1 - timeUntilHit / winMs);
+          const tailProgress = 1 - timeUntilEnd / winMs;
+          const headPt = projectSekaiPoint(t.lane, headProgress, hitLineY, use3D);
+          const tailPt = projectSekaiPoint(t.lane, tailProgress, hitLineY, use3D);
+
+          const headPad = Math.min(14, headPt.width * 0.08);
+          const headX = headPt.left + headPad;
+          const headW = Math.max(12, headPt.width - headPad * 2);
+          const noteH = Math.max(10, (use3D ? 0.45 + Math.max(0, headProgress) * 0.55 : 1) * 28);
 
           if (t.isHold) {
-            const topY = Math.min(headY, tailY);
-            const bodyH = Math.max(8, Math.abs(headY - tailY));
+            const tailPad = Math.min(14, tailPt.width * 0.08);
+            const tailX = tailPt.left + tailPad;
+            const tailW = Math.max(12, tailPt.width - tailPad * 2);
+            const hInset = Math.min(6, headW * 0.15);
+            const tInset = Math.min(6, tailW * 0.15);
+
+            ctx.beginPath();
+            ctx.moveTo(tailX + tInset, tailPt.y);
+            ctx.lineTo(tailX + tailW - tInset, tailPt.y);
+            ctx.lineTo(headX + headW - hInset, headPt.y);
+            ctx.lineTo(headX + hInset, headPt.y);
+            ctx.closePath();
             ctx.fillStyle = t.holding ? "rgba(74, 222, 128, 0.45)" : "rgba(245, 158, 11, 0.35)";
-            ctx.fillRect(x + 6, topY, Math.max(8, w - 12), bodyH);
+            ctx.fill();
           }
 
           if (!t.hit) {
             ctx.fillStyle = t.isHold ? "#f59e0b" : (t.isChord ? "#f43f5e" : "#22d3ee");
-            ctx.fillRect(x, headY - 14, w, 28);
+            ctx.fillRect(headX, headPt.y - noteH * 0.5, headW, noteH);
           }
         }
         tiles = tiles.filter((t) => !t.missed && !t.holdDone && (!t.hit || t.isHold));
@@ -2109,7 +1995,7 @@
           ? `Survival ready • Note Speed ${getNoteSpeed().toFixed(2)}X • Rate ${getBaseAudioRate().toFixed(2)}x`
           : (customChartNotes.length > 0
             ? `osu! ready: ${customChartTitle} • Note Speed ${getNoteSpeed().toFixed(2)}X • Rate ${getBaseAudioRate().toFixed(2)}x`
-            : "Click Start Play or Song / Sim Shelf to simulate");
+            : "Select an osu! folder or paste [HitObjects] in osu! Mode, then click Start Play");
         ctx.fillText(readyText, 24, canvas.height / 2);
       }
 
@@ -2123,10 +2009,7 @@
       if (savedOsu) {
         osuTextInput.value = savedOsu;
         applyOsuRawText(savedOsu, false);
-      } else {
-        loadSimPreset(false);
       }
-      renderSongList();
 
       const cachedChar = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
       if (cachedChar) renderCharacter(cachedChar);
