@@ -178,19 +178,23 @@
       }
 
       syncStatus.textContent = "Verifying Discord login via palminera-api...";
+      const redirectUri = getRedirectUri();
       const res = await fetch(`${API_BASE}/api/auth/discord`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code, redirect_uri: getRedirectUri() })
+        body: JSON.stringify({ code, redirectUri, redirect_uri: redirectUri })
       });
       const data = await res.json();
-      if (!res.ok || !data?.discord_id) {
+      const resolvedDiscordId =
+        data?.discord_id || data?.discordId || data?.id || data?.user?.id;
+
+      if (!res.ok || !resolvedDiscordId) {
         throw new Error(data?.error || "Discord authentication failed");
       }
 
       session = {
-        discord_id: String(data.discord_id),
-        username: data.username || ""
+        discord_id: String(resolvedDiscordId),
+        username: data?.username || data?.user?.username || ""
       };
       localStorage.setItem(SESSION_KEY, JSON.stringify(session));
     }
