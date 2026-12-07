@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Palminera Companion — PIU Arcade 4K</title>
+  <title>Palminera Companion</title>
   <style>
     :root {
       --bg-void: #07090f;
@@ -11,7 +11,6 @@
       --bg-card: #131c2e;
       --bg-inset: #090d16;
       --border-dim: #24324d;
-      --border-neon: #22d3ee;
       --accent-cyan: #22d3ee;
       --accent-blue: #3b82f6;
       --accent-pink: #f43f5e;
@@ -40,7 +39,6 @@
       gap: 12px;
     }
 
-    /* Arcade Chamfered / Skewed CSS Panels */
     .cabinet-panel {
       position: relative;
       background: linear-gradient(180deg, #141d30 0%, var(--bg-panel) 100%);
@@ -158,6 +156,48 @@
       box-shadow: 0 0 14px rgba(244, 63, 94, 0.35);
     }
 
+    .mode-pill {
+      padding: 5px 10px;
+      font-size: 0.76rem;
+      font-weight: bold;
+      text-transform: uppercase;
+      background: #101829;
+      border: 1px solid #2b3c5c;
+    }
+
+    .mode-pill.active {
+      background: linear-gradient(135deg, #0891b2, #2563eb);
+      border-color: #67e8f9;
+      color: #fff;
+      box-shadow: 0 0 12px rgba(34, 211, 238, 0.35);
+    }
+
+    .discord-user-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background: var(--bg-inset);
+      border: 1px solid #24344f;
+      border-radius: 999px;
+      padding: 3px 10px 3px 4px;
+      font-size: 0.78rem;
+    }
+
+    .discord-avatar {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 1px solid var(--accent-cyan);
+      background: #182236;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.68rem;
+      font-weight: bold;
+      color: var(--accent-cyan);
+    }
+
     .stats-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
@@ -195,8 +235,7 @@
     }
     .links a:hover { border-color: var(--accent-cyan); }
 
-    /* PIU Speed Mod Strip */
-    .speed-strip {
+    .tuning-strip {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
@@ -208,18 +247,17 @@
       margin-top: 8px;
     }
 
-    .speed-tag {
-      font-size: 0.74rem;
+    .tuning-tag {
+      font-size: 0.72rem;
       font-weight: bold;
       color: var(--accent-amber);
       text-transform: uppercase;
-      letter-spacing: 0.06em;
-      margin-right: 4px;
+      letter-spacing: 0.05em;
     }
 
     .speed-btn {
-      padding: 4px 9px;
-      font-size: 0.76rem;
+      padding: 4px 8px;
+      font-size: 0.74rem;
       font-weight: bold;
       background: #131c2e;
       border-color: #2d3e5e;
@@ -232,8 +270,17 @@
       box-shadow: 0 0 12px rgba(245, 158, 11, 0.45);
     }
 
-    /* PIU Arcade Song Select Drawer / Screen */
-    .piu-selector {
+    .loop-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.76rem;
+      color: var(--text-main);
+      margin-left: auto;
+      cursor: pointer;
+    }
+
+    .osu-drawer {
       margin-top: 10px;
       border: 1px solid rgba(34, 211, 238, 0.35);
       background: linear-gradient(180deg, #0b111e 0%, #080c15 100%);
@@ -242,22 +289,22 @@
       display: none;
       gap: 10px;
     }
-    .piu-selector.open { display: grid; }
+    .osu-drawer.open { display: grid; }
 
-    .piu-grid {
+    .osu-grid {
       display: grid;
       grid-template-columns: 1.1fr 1fr;
       gap: 10px;
     }
     @media (max-width: 720px) {
-      .piu-grid { grid-template-columns: 1fr; }
+      .osu-grid { grid-template-columns: 1fr; }
     }
 
     .song-list-box {
       background: var(--bg-inset);
       border: 1px solid #1e2d47;
       border-radius: 5px;
-      max-height: 230px;
+      max-height: 220px;
       overflow-y: auto;
       padding: 6px;
       display: grid;
@@ -285,10 +332,9 @@
     .song-item-title { font-size: 0.82rem; font-weight: bold; color: #f8fafc; }
     .song-item-meta { font-size: 0.7rem; color: var(--text-muted); }
 
-    /* Preview Stage with Banner & Video */
     .preview-stage {
       position: relative;
-      min-height: 230px;
+      min-height: 220px;
       background: #070a11;
       border: 1px solid #263654;
       border-radius: 5px;
@@ -298,25 +344,16 @@
       justify-content: flex-end;
     }
 
-    .preview-banner {
+    .preview-banner, .preview-video {
       position: absolute;
       inset: 0;
       width: 100%;
       height: 100%;
       object-fit: cover;
-      opacity: 0.42;
       display: none;
     }
-
-    .preview-video {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      opacity: 0.52;
-      display: none;
-    }
+    .preview-banner { opacity: 0.42; }
+    .preview-video { opacity: 0.52; }
 
     .preview-scrim {
       position: relative;
@@ -328,10 +365,9 @@
     }
 
     .preview-title {
-      font-size: 0.9rem;
+      font-size: 0.88rem;
       font-weight: bold;
       color: var(--accent-cyan);
-      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
     }
 
     .diff-pills {
@@ -423,12 +459,17 @@
     <div class="cabinet-panel">
       <div class="arcade-header-bar">
         <div class="arcade-badge-title">
-          <h1>PALMINERA // PIU 4K</h1>
+          <h1>PALMINERA COMPANION</h1>
         </div>
         <div class="controls">
+          <div class="discord-user-chip" id="discord-user-chip">
+            <img id="discord-avatar-img" class="discord-avatar" alt="Discord Avatar" style="display:none;" />
+            <span id="discord-avatar-fallback" class="discord-avatar">?</span>
+            <span id="discord-chip-label">Not logged in</span>
+          </div>
           <button id="btn-discord-login" class="btn-neon">Login with Discord</button>
           <button id="btn-discord-logout" style="display:none;">Logout</button>
-          <select id="char-select" style="min-width:175px;" disabled></select>
+          <select id="char-select" style="min-width:170px;" disabled></select>
           <button id="btn-sync" disabled>Sync Now</button>
         </div>
       </div>
@@ -448,40 +489,50 @@
         <a href="https://palminera.github.io/palminera/char-create.html" target="_blank" rel="noopener">Character Create</a>
         <a href="https://palminera.github.io/palminera/palminera-tutorial.html" target="_blank" rel="noopener">Tutorial 1</a>
         <a href="https://palminera.github.io/palminera/graveyard.html" target="_blank" rel="noopener">Graveyard</a>
-        <span class="warn" id="auth-gate-note">Log in with Discord first to unlock chart runs &amp; rewards.</span>
+        <span class="warn" id="auth-gate-note">Log in with Discord first to unlock runs &amp; rewards.</span>
       </div>
     </div>
 
     <div class="cabinet-panel">
       <div class="arcade-header-bar">
-        <div class="arcade-badge-title">
-          <h2>BEATMAP SELECT &amp; PLAY</h2>
+        <div class="controls">
+          <button type="button" class="mode-pill active" id="mode-survival-btn">Survival Mode</button>
+          <button type="button" class="mode-pill" id="mode-osu-btn">osu! Mode</button>
+          <button type="button" id="btn-toggle-drawer" style="display:none;">Song Picker</button>
         </div>
         <div class="controls">
-          <button id="btn-toggle-selector" class="btn-neon">Select .osu Song</button>
-          <button id="btn-chart-toggle" class="btn-arcade-hot" disabled>Start Play</button>
+          <button id="btn-run-toggle" class="btn-arcade-hot" disabled>Start Play</button>
         </div>
       </div>
 
       <div class="row">
-        <div class="muted" id="active-track-readout">Selected: Default MP3 (./survival-piano.mp3) • No .osu chart loaded</div>
-        <div class="muted" id="chart-hud">Hits: 0 | Combo: 0 | Misses: 0 | Rewards: +0 XP, +0g</div>
+        <div class="muted" id="active-track-readout">Mode: Survival • Audio: ./survival-piano.mp3</div>
+        <div class="muted" id="run-hud">Hits: 0 | Combo: 0 | Misses: 0 | Rewards: +0 XP, +0g</div>
       </div>
 
-      <!-- PIU Speed Mod Bar -->
-      <div class="speed-strip">
-        <span class="speed-tag">Speed Mod</span>
+      <!-- Note Speed (visual scroll) + Audio Rate (pitch/tempo) + Timing Offset -->
+      <div class="tuning-strip">
+        <span class="tuning-tag">Note Speed</span>
         <button type="button" class="speed-btn" data-speed="1">1X</button>
         <button type="button" class="speed-btn" data-speed="1.5">1.5X</button>
         <button type="button" class="speed-btn active" data-speed="2">2X</button>
         <button type="button" class="speed-btn" data-speed="2.5">2.5X</button>
         <button type="button" class="speed-btn" data-speed="3">3X</button>
-        <label class="muted">Custom <input id="speed-input" type="number" value="2.00" min="0.5" max="4.0" step="0.1" style="width:68px;" /></label>
-        <label class="muted">Offset ms <input id="offset-input" type="number" value="0" min="-300" max="300" style="width:72px;" /></label>
+        <input id="notespeed-input" type="number" value="2.00" min="0.5" max="4.0" step="0.1" style="width:66px;" title="Note Speed multiplier" />
+
+        <span class="tuning-tag" style="margin-left:6px;">Rate</span>
+        <input id="rate-input" type="number" value="1.00" min="0.5" max="2.0" step="0.05" style="width:66px;" title="Audio playback rate & pitch" />
+
+        <span class="tuning-tag" style="margin-left:6px;">Offset ms</span>
+        <button type="button" id="btn-offset-minus" style="padding:3px 7px;">-10</button>
+        <input id="offset-input" type="number" value="0" min="-1000" max="1000" step="5" style="width:70px;" />
+        <button type="button" id="btn-offset-plus" style="padding:3px 7px;">+10</button>
+
+        <label class="loop-toggle"><input type="checkbox" id="loop-toggle" /> Loop</label>
       </div>
 
-      <!-- PIU Arcade Song Select UI -->
-      <div class="piu-selector open" id="piu-selector">
+      <!-- Separate osu! Folder / Song / Banner / Video / Diff Picker -->
+      <div class="osu-drawer" id="osu-drawer">
         <div class="row">
           <div class="controls">
             <button type="button" id="btn-pick-folder" class="btn-neon">Pick .osu Folder(s)</button>
@@ -489,12 +540,12 @@
             <input type="file" id="multi-file-input" multiple accept=".osu,.mp3,.ogg,.wav,.jpg,.jpeg,.png,.webp,.mp4,.webm" style="max-width:210px;" />
             <button type="button" id="btn-stop-preview">Stop Preview</button>
           </div>
-          <div class="muted" id="folder-scan-status">Pick a beatmap folder to load songs, audio, banners &amp; videos.</div>
+          <div class="muted" id="folder-scan-status">Pick an osu! song folder to load songs, audio, banner &amp; video.</div>
         </div>
 
-        <div class="piu-grid">
+        <div class="osu-grid">
           <div class="song-list-box" id="song-list">
-            <div class="muted" style="padding:8px;">No song folders loaded yet. Pick a folder above or paste [HitObjects] below.</div>
+            <div class="muted" style="padding:8px;">No song folders loaded yet. Pick a folder or paste [HitObjects] below.</div>
           </div>
 
           <div class="preview-stage" id="preview-stage">
@@ -502,7 +553,7 @@
             <video id="preview-video" class="preview-video" muted loop playsinline></video>
             <div class="preview-scrim">
               <div class="preview-title" id="preview-title">NO BEATMAP SELECTED</div>
-              <div class="muted" id="preview-meta">Audio: ./survival-piano.mp3 • Notes: 0</div>
+              <div class="muted" id="preview-meta">Audio: ./survival-piano.mp3</div>
               <div class="diff-pills" id="diff-pills"></div>
             </div>
           </div>
@@ -517,7 +568,7 @@
               <button type="button" id="btn-clear-osu">Clear</button>
             </div>
           </div>
-          <textarea id="osu-text-input" placeholder="Optional: paste .osu contents or [HitObjects] lines here (e.g. 64,192,400,1,0,0:0:0:0:)"></textarea>
+          <textarea id="osu-text-input" placeholder="Paste .osu file contents or [HitObjects] lines here (e.g. 64,192,400,1,0,0:0:0:0:)"></textarea>
         </div>
       </div>
 
@@ -525,8 +576,8 @@
         <canvas id="tiles-canvas" width="860" height="440"></canvas>
         <div class="end-overlay" id="end-overlay">
           <div class="end-card">
-            <div class="end-title" id="end-title">CHART COMPLETE</div>
-            <div class="muted" id="end-reason">Finished regular chart</div>
+            <div class="end-title" id="end-title">RUN FINISHED</div>
+            <div class="muted" id="end-reason">Run complete</div>
             <div class="end-stats" id="end-stats">
               Hits: 0 • Misses: 0<br />
               Max Combo: 0<br />
@@ -550,22 +601,40 @@
     const SESSION_KEY = "palminera_discord_session";
     const OSU_STORAGE_KEY = "palminera_custom_osu_raw";
 
+    const BASE_BPM = 150;
+    const THIRTY_SEC_MS = 30000;
+    const LOOP_TAIL_CUTOFF_MS = 850;
+
     let session = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
     let characters = [];
     let activeChar = null;
+
+    // Mode: "survival" (distinct survival stream + 30s shift + loop cutoff) or "osu" (regular beatmap play)
+    let currentMode = "survival";
 
     const charSelect = document.getElementById("char-select");
     const syncStatus = document.getElementById("sync-status");
     const btnLogin = document.getElementById("btn-discord-login");
     const btnLogout = document.getElementById("btn-discord-logout");
     const btnSync = document.getElementById("btn-sync");
-    const btnStart = document.getElementById("btn-chart-toggle");
-    const btnToggleSelector = document.getElementById("btn-toggle-selector");
-    const piuSelector = document.getElementById("piu-selector");
+    const btnRunToggle = document.getElementById("btn-run-toggle");
     const gateNote = document.getElementById("auth-gate-note");
 
-    const speedInput = document.getElementById("speed-input");
+    const avatarImg = document.getElementById("discord-avatar-img");
+    const avatarFallback = document.getElementById("discord-avatar-fallback");
+    const discordChipLabel = document.getElementById("discord-chip-label");
+
+    const modeSurvivalBtn = document.getElementById("mode-survival-btn");
+    const modeOsuBtn = document.getElementById("mode-osu-btn");
+    const btnToggleDrawer = document.getElementById("btn-toggle-drawer");
+    const osuDrawer = document.getElementById("osu-drawer");
+
+    const noteSpeedInput = document.getElementById("notespeed-input");
+    const rateInput = document.getElementById("rate-input");
     const offsetInput = document.getElementById("offset-input");
+    const btnOffsetMinus = document.getElementById("btn-offset-minus");
+    const btnOffsetPlus = document.getElementById("btn-offset-plus");
+    const loopToggle = document.getElementById("loop-toggle");
     const speedButtons = Array.from(document.querySelectorAll(".speed-btn"));
 
     const btnPickFolder = document.getElementById("btn-pick-folder");
@@ -595,33 +664,68 @@
     const endSyncNote = document.getElementById("end-sync-note");
     const btnEndContinue = document.getElementById("btn-end-continue");
 
-    // Song library in memory for current browser session
-    // Each song: { id, folderName, title, artist, audioFile, imageFile, videoFile, diffs: [...] }
     let songLibrary = [];
     let selectedSongIdx = -1;
     let selectedDiffIdx = 0;
 
-    // Active chart state
     let customChartNotes = [];
     let customChartEndMs = 2000;
     let customChartTitle = "";
     let customChartIndex = 0;
 
-    // Active audio buffer
     let activeAudioFileObj = null;
     let activeAudioName = DEFAULT_AUDIO_FILE;
     let audioCtx = null;
     let audioBuffer = null;
+    let audioBufferKey = "";
     let playSource = null;
     let previewSource = null;
-    let fallbackEndTimer = null;
+    let fallbackTimer = null;
+    let loopDurationMs = THIRTY_SEC_MS;
 
-    // Object URLs for banner & video preview
+    // Audio-anchored timing state
+    let playStartAudioCtxSec = 0;
+    let playStartChartMs = 0;
+    let pausedOrFallbackMs = 0;
+    let usingAudioClock = false;
+
     let activeBannerUrl = null;
     let activeVideoUrl = null;
 
-    // --- Speed Mod Controls ---
-    function syncSpeedButtons(val) {
+    // --- Mode Switcher ---
+    function setMode(nextMode) {
+      if (running) return;
+      currentMode = nextMode;
+      modeSurvivalBtn.classList.toggle("active", nextMode === "survival");
+      modeOsuBtn.classList.toggle("active", nextMode === "osu");
+      btnToggleDrawer.style.display = nextMode === "osu" ? "inline-block" : "none";
+      osuDrawer.classList.toggle("open", nextMode === "osu");
+
+      if (nextMode === "survival") {
+        stopPreviewAudio();
+        previewVideo.pause();
+        activeAudioFileObj = null;
+        activeAudioName = DEFAULT_AUDIO_FILE;
+        audioBuffer = null;
+        audioBufferKey = "";
+      } else if (selectedSongIdx >= 0 && songLibrary[selectedSongIdx]?.audioFile) {
+        activeAudioFileObj = songLibrary[selectedSongIdx].audioFile;
+        activeAudioName = songLibrary[selectedSongIdx].audioLabel;
+        audioBuffer = null;
+        audioBufferKey = "";
+      }
+
+      updateActiveReadout();
+    }
+
+    modeSurvivalBtn.addEventListener("click", () => setMode("survival"));
+    modeOsuBtn.addEventListener("click", () => setMode("osu"));
+    btnToggleDrawer.addEventListener("click", () => {
+      if (currentMode === "osu") osuDrawer.classList.toggle("open");
+    });
+
+    // --- Note Speed, Audio Rate & Offset ---
+    function syncNoteSpeedButtons(val) {
       const num = Number(val);
       speedButtons.forEach((btn) => {
         btn.classList.toggle("active", Math.abs(Number(btn.dataset.speed) - num) < 0.01);
@@ -630,23 +734,44 @@
 
     speedButtons.forEach((btn) => {
       btn.addEventListener("click", () => {
-        const nextSpeed = Number(btn.dataset.speed).toFixed(2);
-        speedInput.value = nextSpeed;
-        syncSpeedButtons(btn.dataset.speed);
+        noteSpeedInput.value = Number(btn.dataset.speed).toFixed(2);
+        syncNoteSpeedButtons(btn.dataset.speed);
       });
     });
 
-    speedInput.addEventListener("input", () => {
-      syncSpeedButtons(speedInput.value);
+    noteSpeedInput.addEventListener("input", () => syncNoteSpeedButtons(noteSpeedInput.value));
+
+    btnOffsetMinus.addEventListener("click", () => {
+      offsetInput.value = (Number(offsetInput.value) || 0) - 10;
+    });
+    btnOffsetPlus.addEventListener("click", () => {
+      offsetInput.value = (Number(offsetInput.value) || 0) + 10;
     });
 
-    function getSpeedMultiplier() {
-      const v = Number(speedInput.value);
+    function getNoteSpeed() {
+      const v = Number(noteSpeedInput.value);
       return Number.isFinite(v) && v >= 0.5 && v <= 4.0 ? v : 2.0;
     }
 
-    btnToggleSelector.addEventListener("click", () => {
-      piuSelector.classList.toggle("open");
+    function getBaseAudioRate() {
+      const v = Number(rateInput.value);
+      return Number.isFinite(v) && v >= 0.5 && v <= 2.0 ? v : 1.0;
+    }
+
+    function getOffsetMs() {
+      const v = Number(offsetInput.value);
+      return Number.isFinite(v) ? v : 0;
+    }
+
+    rateInput.addEventListener("change", () => {
+      if (running && playSource && audioCtx) {
+        const rate = getActiveRate();
+        try {
+          playSource.playbackRate.setValueAtTime(rate, audioCtx.currentTime);
+        } catch (_) {
+          playSource.playbackRate.value = rate;
+        }
+      }
     });
 
     // --- .osu Parser ---
@@ -696,13 +821,9 @@
         }
 
         if (section === "events") {
-          // Event lines often look like: 0,0,"bg.jpg",0,0 or Video,0,"mv.mp4"
           const match = line.match(/"([^"]+)"/);
-          if (match && match[1]) {
-            const assetName = match[1];
-            if (!bgFilename && /\.(jpg|jpeg|png|webp)$/i.test(assetName)) {
-              bgFilename = assetName;
-            }
+          if (match && match[1] && !bgFilename && /\.(jpg|jpeg|png|webp)$/i.test(match[1])) {
+            bgFilename = match[1];
           }
           continue;
         }
@@ -797,7 +918,7 @@
       updateActiveReadout();
     });
 
-    // --- Folder / File Library Scanning ---
+    // --- Folder / Song / Banner / Video Library ---
     async function collectFilesFromDirectoryHandle(dirHandle, prefix = "", out = []) {
       for await (const [name, entry] of dirHandle.entries()) {
         const relPath = prefix ? `${prefix}/${name}` : name;
@@ -812,9 +933,7 @@
     }
 
     function buildSongsFromEntries(entries) {
-      // Group files by top-level or parent folder so multi-song folders work cleanly
       const groups = new Map();
-
       for (const item of entries) {
         const parts = item.relPath.split("/").filter(Boolean);
         const folderKey = parts.length > 1 ? parts.slice(0, -1).join("/") : "(root)";
@@ -828,49 +947,25 @@
         }
         const g = groups.get(folderKey);
         g.files.push(item);
-        if (/\.osu$/i.test(item.baseName)) {
-          g.osuEntries.push(item);
-        }
+        if (/\.osu$/i.test(item.baseName)) g.osuEntries.push(item);
       }
 
       const built = [];
       for (const [, g] of groups.entries()) {
         if (g.osuEntries.length === 0) continue;
-
-        const audioCandidates = g.files.filter((f) => /\.(mp3|ogg|wav)$/i.test(f.baseName));
-        const imageCandidates = g.files.filter((f) => /\.(jpg|jpeg|png|webp)$/i.test(f.baseName));
-        const videoCandidates = g.files.filter((f) => /\.(mp4|webm|ogv)$/i.test(f.baseName));
-
-        const diffs = [];
-        let songTitle = g.folderName;
-        let songArtist = "";
-        let preferredAudioName = "";
-        let preferredBgName = "";
-
-        for (const osuItem of g.osuEntries) {
-          // Read async later or store raw text promise; we'll parse below
-          diffs.push({
-            fileName: osuItem.baseName,
-            rawText: null,
-            parsed: null,
-            fileObj: osuItem.file
-          });
-        }
-
         built.push({
           id: g.id,
           folderName: g.folderName,
-          title: songTitle,
-          artist: songArtist,
-          preferredAudioName,
-          preferredBgName,
-          audioCandidates,
-          imageCandidates,
-          videoCandidates,
-          diffs
+          title: g.folderName,
+          artist: "",
+          preferredAudioName: "",
+          preferredBgName: "",
+          audioCandidates: g.files.filter((f) => /\.(mp3|ogg|wav)$/i.test(f.baseName)),
+          imageCandidates: g.files.filter((f) => /\.(jpg|jpeg|png|webp)$/i.test(f.baseName)),
+          videoCandidates: g.files.filter((f) => /\.(mp4|webm|ogv)$/i.test(f.baseName)),
+          diffs: g.osuEntries.map((o) => ({ fileName: o.baseName, rawText: null, parsed: null, fileObj: o.file }))
         });
       }
-
       return built;
     }
 
@@ -882,31 +977,22 @@
           if (d.parsed.ok) {
             if (d.parsed.title) song.title = d.parsed.title;
             if (d.parsed.artist) song.artist = d.parsed.artist;
-            if (!song.preferredAudioName && d.parsed.audioFilename) {
-              song.preferredAudioName = d.parsed.audioFilename;
-            }
-            if (!song.preferredBgName && d.parsed.bgFilename) {
-              song.preferredBgName = d.parsed.bgFilename;
-            }
+            if (!song.preferredAudioName && d.parsed.audioFilename) song.preferredAudioName = d.parsed.audioFilename;
+            if (!song.preferredBgName && d.parsed.bgFilename) song.preferredBgName = d.parsed.bgFilename;
           }
         }
-
-        // Resolve best audio file
         const matchedAudio =
-          song.audioCandidates.find(
-            (a) => a.baseName.toLowerCase() === song.preferredAudioName.toLowerCase()
-          ) || song.audioCandidates[0] || null;
+          song.audioCandidates.find((a) => a.baseName.toLowerCase() === song.preferredAudioName.toLowerCase()) ||
+          song.audioCandidates[0] ||
+          null;
         song.audioFile = matchedAudio ? matchedAudio.file : null;
         song.audioLabel = matchedAudio ? matchedAudio.baseName : DEFAULT_AUDIO_FILE;
 
-        // Resolve best banner image
         const matchedBg =
-          song.imageCandidates.find(
-            (img) => img.baseName.toLowerCase() === song.preferredBgName.toLowerCase()
-          ) || song.imageCandidates[0] || null;
+          song.imageCandidates.find((img) => img.baseName.toLowerCase() === song.preferredBgName.toLowerCase()) ||
+          song.imageCandidates[0] ||
+          null;
         song.bannerFile = matchedBg ? matchedBg.file : null;
-
-        // Resolve optional background video
         song.videoFile = song.videoCandidates[0] ? song.videoCandidates[0].file : null;
       }
       return songs;
@@ -932,10 +1018,14 @@
     }
 
     function updateActiveReadout() {
-      const chartText = customChartNotes.length > 0
-        ? `${customChartTitle} (${customChartNotes.length} notes)`
-        : "No .osu chart loaded";
-      activeTrackReadout.textContent = `Audio: ${activeAudioName} • Chart: ${chartText}`;
+      if (currentMode === "survival") {
+        activeTrackReadout.textContent = `Mode: Survival • Audio: ${DEFAULT_AUDIO_FILE}`;
+      } else {
+        const chartText = customChartNotes.length > 0
+          ? `${customChartTitle} (${customChartNotes.length} notes)`
+          : "No .osu chart loaded";
+        activeTrackReadout.textContent = `Mode: osu! • Audio: ${activeAudioName} • Chart: ${chartText}`;
+      }
     }
 
     async function selectSongAndDiff(songIdx, diffIdx = 0, playPreview = true) {
@@ -946,7 +1036,6 @@
 
       renderSongList();
       renderDiffPills();
-
       clearMediaPreviews();
 
       if (song.bannerFile) {
@@ -954,7 +1043,6 @@
         previewBanner.src = activeBannerUrl;
         previewBanner.style.display = "block";
       }
-
       if (song.videoFile && !running) {
         activeVideoUrl = URL.createObjectURL(song.videoFile);
         previewVideo.src = activeVideoUrl;
@@ -968,26 +1056,19 @@
         applyOsuRawText(activeDiff.rawText, false);
       }
 
-      if (song.audioFile) {
-        activeAudioFileObj = song.audioFile;
-        activeAudioName = song.audioLabel;
-        audioBuffer = null;
-      } else {
-        activeAudioFileObj = null;
-        activeAudioName = DEFAULT_AUDIO_FILE;
-        audioBuffer = null;
-      }
+      activeAudioFileObj = song.audioFile || null;
+      activeAudioName = song.audioLabel || DEFAULT_AUDIO_FILE;
+      audioBuffer = null;
+      audioBufferKey = "";
 
       const displayTitle = song.artist ? `${song.artist} - ${song.title}` : song.title;
       previewTitle.textContent = displayTitle.toUpperCase();
       previewMeta.textContent =
-        `Audio: ${activeAudioName} • ` +
-        `Banner: ${song.bannerFile ? "Yes" : "None"} • ` +
-        `Video: ${song.videoFile ? "Yes" : "None"}`;
+        `Audio: ${activeAudioName} • Banner: ${song.bannerFile ? "Yes" : "None"} • Video: ${song.videoFile ? "Yes" : "None"}`;
 
       updateActiveReadout();
 
-      if (playPreview && !running && song.audioFile) {
+      if (playPreview && !running && currentMode === "osu" && song.audioFile) {
         await startAudioPreview(song.audioFile);
       }
     }
@@ -995,19 +1076,16 @@
     function renderSongList() {
       songListEl.innerHTML = "";
       if (songLibrary.length === 0) {
-        songListEl.innerHTML =
-          '<div class="muted" style="padding:8px;">No song folders loaded yet.</div>';
+        songListEl.innerHTML = '<div class="muted" style="padding:8px;">No song folders loaded yet.</div>';
         return;
       }
-
       songLibrary.forEach((song, idx) => {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = `song-item${idx === selectedSongIdx ? " selected" : ""}`;
-        const diffCount = song.diffs.length;
         btn.innerHTML =
           `<div class="song-item-title">${escapeHtml(song.title)}</div>` +
-          `<div class="song-item-meta">${diffCount} diff(s) • ${escapeHtml(song.audioLabel)}</div>`;
+          `<div class="song-item-meta">${song.diffs.length} diff(s) • ${escapeHtml(song.audioLabel)}</div>`;
         btn.addEventListener("click", () => selectSongAndDiff(idx, 0, true));
         songListEl.appendChild(btn);
       });
@@ -1044,7 +1122,7 @@
         return;
       }
       songLibrary = songs;
-      folderScanStatus.textContent = `Loaded ${songLibrary.length} song folder(s). Click a song to preview.`;
+      folderScanStatus.textContent = `Loaded ${songLibrary.length} song folder(s).`;
       await selectSongAndDiff(0, 0, true);
     }
 
@@ -1064,8 +1142,7 @@
     });
 
     dirFallbackInput.addEventListener("change", async (e) => {
-      const files = Array.from(e.target.files || []);
-      const entries = files.map((f) => ({
+      const entries = Array.from(e.target.files || []).map((f) => ({
         file: f,
         relPath: f.webkitRelativePath || f.name,
         baseName: f.name
@@ -1074,8 +1151,7 @@
     });
 
     multiFileInput.addEventListener("change", async (e) => {
-      const files = Array.from(e.target.files || []);
-      const entries = files.map((f) => ({
+      const entries = Array.from(e.target.files || []).map((f) => ({
         file: f,
         relPath: f.name,
         baseName: f.name
@@ -1083,8 +1159,8 @@
       await handleScannedEntries(entries);
     });
 
-    // --- Web Audio API (Preview & Gameplay) ---
-    async function ensureAudioContextAndBuffer() {
+    // --- Web Audio Engine + Audio-Anchored Clock ---
+    async function ensureAudioReady() {
       if (!audioCtx) {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         audioCtx = new AudioCtx();
@@ -1092,9 +1168,13 @@
       if (audioCtx.state === "suspended") {
         await audioCtx.resume();
       }
-      if (!audioBuffer) {
+      const key = currentMode === "survival"
+        ? `survival:${DEFAULT_AUDIO_FILE}`
+        : `osu:${activeAudioFileObj ? `${activeAudioFileObj.name}:${activeAudioFileObj.size}:${activeAudioFileObj.lastModified}` : DEFAULT_AUDIO_FILE}`;
+
+      if (!audioBuffer || audioBufferKey !== key) {
         let arrBuf;
-        if (activeAudioFileObj) {
+        if (currentMode === "osu" && activeAudioFileObj) {
           arrBuf = await activeAudioFileObj.arrayBuffer();
         } else {
           const res = await fetch(DEFAULT_AUDIO_FILE);
@@ -1102,7 +1182,9 @@
           arrBuf = await res.arrayBuffer();
         }
         audioBuffer = await audioCtx.decodeAudioData(arrBuf);
+        audioBufferKey = key;
       }
+      loopDurationMs = audioBuffer ? audioBuffer.duration * 1000 : THIRTY_SEC_MS;
     }
 
     function stopPreviewAudio() {
@@ -1115,16 +1197,15 @@
     }
 
     async function startAudioPreview(fileObj) {
-      if (running) return;
+      if (running || currentMode !== "osu") return;
       try {
         if (!audioCtx) {
           const AudioCtx = window.AudioContext || window.webkitAudioContext;
           audioCtx = new AudioCtx();
         }
-        if (audioCtx.state === "suspended") {
-          await audioCtx.resume();
-        }
+        if (audioCtx.state === "suspended") await audioCtx.resume();
         stopPreviewAudio();
+
         const arrBuf = await fileObj.arrayBuffer();
         const buf = await audioCtx.decodeAudioData(arrBuf);
         const src = audioCtx.createBufferSource();
@@ -1148,9 +1229,9 @@
     });
 
     function stopGameplayAudio() {
-      if (fallbackEndTimer) {
-        clearTimeout(fallbackEndTimer);
-        fallbackEndTimer = null;
+      if (fallbackTimer) {
+        clearTimeout(fallbackTimer);
+        fallbackTimer = null;
       }
       if (playSource) {
         const old = playSource;
@@ -1159,9 +1240,93 @@
         try { old.stop(); } catch (_) {}
         try { old.disconnect(); } catch (_) {}
       }
+      usingAudioClock = false;
+    }
+
+    function getActiveRate() {
+      const baseRate = getBaseAudioRate();
+      if (currentMode === "survival") {
+        const loopBoost = (loopCount - 1) * 0.08;
+        const thirtyBoost = passedThirtySec ? 0.14 : 0;
+        return Math.min(2.0, Number((baseRate + loopBoost + thirtyBoost).toFixed(2)));
+      }
+      return baseRate;
+    }
+
+    function syncClockAnchor(newChartMs, rate) {
+      playStartChartMs = newChartMs;
+      pausedOrFallbackMs = newChartMs;
+      if (audioCtx && usingAudioClock) {
+        playStartAudioCtxSec = audioCtx.currentTime;
+      }
+      activeRate = rate;
+    }
+
+    function readCurrentChartMs(deltaMs) {
+      if (audioCtx && usingAudioClock && playSource) {
+        const elapsedSec = Math.max(0, audioCtx.currentTime - playStartAudioCtxSec);
+        return playStartChartMs + elapsedSec * 1000 * activeRate;
+      }
+      pausedOrFallbackMs += deltaMs * activeRate;
+      return pausedOrFallbackMs;
+    }
+
+    function startFreshAudioSegment(onEndedCb) {
+      stopGameplayAudio();
+      activeRate = getActiveRate();
+      syncClockAnchor(0, activeRate);
+
+      if (audioCtx && audioBuffer) {
+        const src = audioCtx.createBufferSource();
+        src.buffer = audioBuffer;
+        src.loop = false;
+        src.playbackRate.value = activeRate;
+        src.connect(audioCtx.destination);
+        src.onended = () => {
+          if (running && playSource === src) {
+            usingAudioClock = false;
+            onEndedCb();
+          }
+        };
+        playSource = src;
+        usingAudioClock = true;
+        playStartAudioCtxSec = audioCtx.currentTime;
+        src.start(0, 0);
+      } else {
+        usingAudioClock = false;
+        const dur = currentMode === "survival" ? THIRTY_SEC_MS : Math.max(2500, customChartEndMs);
+        fallbackTimer = setTimeout(() => {
+          if (running) onEndedCb();
+        }, dur / Math.max(0.5, activeRate));
+      }
     }
 
     // --- Discord & palminera-api ---
+    function renderDiscordIdentity() {
+      if (!session?.discord_id) {
+        avatarImg.style.display = "none";
+        avatarFallback.style.display = "inline-flex";
+        avatarFallback.textContent = "?";
+        discordChipLabel.textContent = "Not logged in";
+        document.getElementById("s-discord").textContent = "Not logged in";
+        return;
+      }
+      const label = session.username ? `${session.username}` : session.discord_id;
+      discordChipLabel.textContent = label;
+      document.getElementById("s-discord").textContent =
+        `${session.username ? session.username + " " : ""}(${session.discord_id})`;
+
+      if (session.avatar) {
+        avatarImg.src = `https://cdn.discordapp.com/avatars/${encodeURIComponent(session.discord_id)}/${encodeURIComponent(session.avatar)}.png?size=64`;
+        avatarImg.style.display = "inline-block";
+        avatarFallback.style.display = "none";
+      } else {
+        avatarImg.style.display = "none";
+        avatarFallback.style.display = "inline-flex";
+        avatarFallback.textContent = (session.username || "D").slice(0, 1).toUpperCase();
+      }
+    }
+
     function getRedirectUri() {
       return `${window.location.origin}${window.location.pathname}`;
     }
@@ -1211,20 +1376,18 @@
 
       session = {
         discord_id: String(resolvedDiscordId),
-        username: data?.username || data?.user?.username || ""
+        username: data?.username || data?.user?.username || "",
+        avatar: data?.avatar || data?.user?.avatar || ""
       };
       localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+      renderDiscordIdentity();
     }
 
     function renderCharacter(ch) {
       activeChar = ch || null;
-      if (ch) {
-        localStorage.setItem(CACHE_KEY, JSON.stringify(ch));
-      }
+      if (ch) localStorage.setItem(CACHE_KEY, JSON.stringify(ch));
 
-      document.getElementById("s-discord").textContent = session?.discord_id
-        ? `${session.username ? session.username + " " : ""}(${session.discord_id})`
-        : "Not logged in";
+      renderDiscordIdentity();
       document.getElementById("s-name").textContent = ch ? ch.char_name : "—";
       document.getElementById("s-status").textContent = ch ? ch.status : "—";
       document.getElementById("s-lv").textContent = ch ? `Lv.${ch.level} (${ch.xp} XP)` : "—";
@@ -1240,10 +1403,10 @@
       btnSync.disabled = !loggedIn;
 
       const canPlay = Boolean(loggedIn && activeChar && activeChar.status === "alive");
-      btnStart.disabled = !canPlay && !running;
+      btnRunToggle.disabled = !canPlay && !running;
 
       if (!loggedIn) {
-        gateNote.textContent = "Log in with Discord first to unlock chart runs & rewards.";
+        gateNote.textContent = "Log in with Discord first to unlock runs & rewards.";
       } else if (!activeChar) {
         gateNote.textContent = "No character found for this Discord account—create one in Character Create.";
       } else if (activeChar.status !== "alive") {
@@ -1287,9 +1450,7 @@
           characters[0] ||
           null;
 
-        if (chosen) {
-          charSelect.value = chosen.id;
-        }
+        if (chosen) charSelect.value = chosen.id;
         renderCharacter(chosen);
         syncStatus.textContent = `Synced ${characters.length} character(s) at ${new Date().toLocaleTimeString()}`;
       } catch (err) {
@@ -1315,39 +1476,52 @@
       if (!running) syncCharacters();
     });
 
-    // --- Regular 4K Chart Engine (No Survival Instant-Death) ---
+    // --- 4K Gameplay Loop (Survival + osu! Modes) ---
     const LANES = ["KeyD", "KeyF", "KeyJ", "KeyK"];
     const LANE_LABELS = ["D", "F", "J", "K"];
     const canvas = document.getElementById("tiles-canvas");
     const ctx = canvas.getContext("2d");
-    const hudEl = document.getElementById("chart-hud");
+    const hudEl = document.getElementById("run-hud");
     const summaryEl = document.getElementById("run-summary");
 
     let running = false;
+    let loopCount = 1;
+    let passedThirtySec = false;
     let hitsCount = 0;
     let missesCount = 0;
     let combo = 0;
     let maxCombo = 0;
-    let virtualClockMs = 0;
+    let activeRate = 1.0;
+    let chartClockMs = 0;
     let lastFrameMs = 0;
-    let activeSpeed = 2.0;
+
+    // Survival stream generator state
+    let nextBeatMs = 0;
+    let streamLane = 0;
+    let streamDir = 1;
+
+    // osu! chart state
+    let osuChartIndex = 0;
+
     let tiles = [];
     let flashLane = -1;
     let flashUntilMs = 0;
 
     function approachWindowMs() {
-      return Math.max(240, 880 / activeSpeed);
+      const ns = getNoteSpeed();
+      const thirtyBoost = currentMode === "survival" && passedThirtySec ? 1.2 : 1.0;
+      return Math.max(220, 900 / (ns * thirtyBoost));
     }
 
     function calcRewards(hits, misses, bestCombo) {
-      const net = Math.max(0, hits - Math.floor(misses * 0.5));
+      const net = Math.max(0, hits - (currentMode === "osu" ? Math.floor(misses * 0.5) : 0));
       return {
         xp: net * 2 + Math.floor(bestCombo / 10) * 5,
         gold: Math.floor(net / 5) + Math.floor(bestCombo / 25)
       };
     }
 
-    function updateChartHud() {
+    function updateHud() {
       const rewards = calcRewards(hitsCount, missesCount, maxCombo);
       hudEl.textContent =
         `Hits: ${hitsCount} | Combo: ${combo} | Misses: ${missesCount} | Rewards: +${rewards.xp} XP, +${rewards.gold}g`;
@@ -1396,11 +1570,11 @@
       }
     }
 
-    function finishRegularRun(reason) {
+    function finishRun(reason, isDeath = false) {
       if (!running) return;
       running = false;
       stopGameplayAudio();
-      btnStart.textContent = "Start Play";
+      btnRunToggle.textContent = "Start Play";
 
       const endedHits = hitsCount;
       const endedMisses = missesCount;
@@ -1409,10 +1583,35 @@
       tiles = [];
       renderCharacter(activeChar);
 
-      endTitle.textContent = "CHART RESULTS";
+      endTitle.textContent = isDeath ? "YOU DIED" : "RUN COMPLETE";
       endReason.textContent = reason;
       endOverlay.classList.add("open");
       persistRewards(endedHits, endedMisses, endedMaxCombo);
+    }
+
+    function triggerLoopReset() {
+      if (!running) return;
+      if (currentMode === "survival") {
+        loopCount += 1;
+        passedThirtySec = false;
+        tiles = [];
+        nextBeatMs = 150;
+      } else {
+        tiles = [];
+        osuChartIndex = 0;
+      }
+      chartClockMs = 0;
+      startFreshAudioSegment(handleSegmentEnded);
+      summaryEl.textContent = `Looping cleanly from start (${currentMode === "survival" ? `Survival Loop ${loopCount}` : customChartTitle}).`;
+    }
+
+    function handleSegmentEnded() {
+      if (!running) return;
+      if (loopToggle.checked) {
+        triggerLoopReset();
+      } else {
+        finishRun(currentMode === "survival" ? "Survival loop finished" : "Chart finished", false);
+      }
     }
 
     function handleLanePress(laneIdx, nowPerfMs) {
@@ -1420,8 +1619,7 @@
       flashLane = laneIdx;
       flashUntilMs = nowPerfMs + 80;
 
-      const offsetMs = Number(offsetInput.value) || 0;
-      const judgedTimeMs = virtualClockMs + offsetMs;
+      const judgedTimeMs = chartClockMs + getOffsetMs();
       const hitWindowMs = 135;
 
       let candidate = null;
@@ -1440,16 +1638,16 @@
         hitsCount += 1;
         combo += 1;
         if (combo > maxCombo) maxCombo = combo;
-        updateChartHud();
+        updateHud();
+      } else if (currentMode === "survival") {
+        finishRun(`Wrong key/timing on ${LANE_LABELS[laneIdx]}`, true);
       } else {
-        // Regular mode breaks combo and logs a miss rather than instant death
         combo = 0;
         missesCount += 1;
-        updateChartHud();
+        updateHud();
       }
     }
 
-    // Quick-continue hotkey on results screen + 4K gameplay keys
     window.addEventListener("keydown", (e) => {
       if (endOverlay.classList.contains("open")) {
         if (e.code === "Enter" || e.code === "Space" || e.code === "KeyC") {
@@ -1474,20 +1672,64 @@
       handleLanePress(laneIdx, performance.now());
     });
 
+    function survivalStepMs() {
+      const densityFactor = Math.min(0.28, (chartClockMs / 1000) * 0.0025 + (loopCount - 1) * 0.04);
+      const baseStep = (60000 / BASE_BPM) * 0.5;
+      return Math.max(135, baseStep * (1 - densityFactor));
+    }
+
+    function scheduleSurvivalNote(beatMs) {
+      const hitAtMs = beatMs + approachWindowMs();
+      const allowChord = (passedThirtySec || loopCount >= 2) && hitsCount > 0 && hitsCount % 12 === 0;
+      if (allowChord) {
+        const otherLane = (streamLane + 2) % 4;
+        tiles.push({ lane: streamLane, hitTimeMs: hitAtMs, hit: false, missed: false, isChord: true });
+        tiles.push({ lane: otherLane, hitTimeMs: hitAtMs, hit: false, missed: false, isChord: true });
+      } else {
+        tiles.push({ lane: streamLane, hitTimeMs: hitAtMs, hit: false, missed: false, isChord: false });
+      }
+
+      if (streamLane === 3) streamDir = -1;
+      else if (streamLane === 0) streamDir = 1;
+      else if (Math.random() < 0.25) streamDir *= -1;
+      streamLane = Math.min(3, Math.max(0, streamLane + streamDir));
+      return survivalStepMs();
+    }
+
     function frame(nowPerfMs) {
       if (!lastFrameMs) lastFrameMs = nowPerfMs;
       const deltaMs = Math.min(100, nowPerfMs - lastFrameMs);
       lastFrameMs = nowPerfMs;
 
       if (running) {
-        virtualClockMs += deltaMs;
+        if (!passedThirtySec && currentMode === "survival" && chartClockMs >= THIRTY_SEC_MS) {
+          passedThirtySec = true;
+          const nextRate = getActiveRate();
+          syncClockAnchor(chartClockMs, nextRate);
+          if (playSource && audioCtx) {
+            try {
+              playSource.playbackRate.setValueAtTime(nextRate, audioCtx.currentTime);
+            } catch (_) {
+              playSource.playbackRate.value = nextRate;
+            }
+          }
+          summaryEl.textContent = "30s reached — Survival audio rate & note pacing stepped up.";
+        }
 
-        if (customChartNotes.length > 0) {
-          const winMs = approachWindowMs();
-          while (customChartIndex < customChartNotes.length) {
-            const note = customChartNotes[customChartIndex];
-            const spawnAtMs = note.baseHitTimeMs - winMs;
-            if (virtualClockMs >= spawnAtMs) {
+        chartClockMs = readCurrentChartMs(deltaMs);
+        const winMs = approachWindowMs();
+
+        if (currentMode === "survival") {
+          const canQueue = chartClockMs < Math.max(1200, loopDurationMs - LOOP_TAIL_CUTOFF_MS);
+          if (canQueue) {
+            while (nextBeatMs <= chartClockMs) {
+              nextBeatMs += scheduleSurvivalNote(nextBeatMs);
+            }
+          }
+        } else if (customChartNotes.length > 0) {
+          while (osuChartIndex < customChartNotes.length) {
+            const note = customChartNotes[osuChartIndex];
+            if (chartClockMs >= note.baseHitTimeMs - winMs) {
               tiles.push({
                 lane: note.lane,
                 hitTimeMs: note.baseHitTimeMs,
@@ -1495,14 +1737,14 @@
                 missed: false,
                 isChord: note.isChord
               });
-              customChartIndex += 1;
+              osuChartIndex += 1;
             } else {
               break;
             }
           }
 
-          if (customChartIndex >= customChartNotes.length && tiles.length === 0 && virtualClockMs >= customChartEndMs) {
-            finishRegularRun("Chart completed");
+          if (osuChartIndex >= customChartNotes.length && tiles.length === 0 && chartClockMs >= customChartEndMs) {
+            handleSegmentEnded();
           }
         }
       }
@@ -1538,12 +1780,16 @@
         const winMs = approachWindowMs();
         for (const t of tiles) {
           if (t.hit || t.missed) continue;
-          const timeUntilHit = t.hitTimeMs - virtualClockMs;
+          const timeUntilHit = t.hitTimeMs - chartClockMs;
           if (timeUntilHit < -145) {
+            if (currentMode === "survival") {
+              finishRun(`Missed tile in lane ${LANE_LABELS[t.lane]}`, true);
+              break;
+            }
             t.missed = true;
             combo = 0;
             missesCount += 1;
-            updateChartHud();
+            updateHud();
             continue;
           }
           const progress = 1 - timeUntilHit / winMs;
@@ -1556,26 +1802,25 @@
       } else {
         ctx.fillStyle = "#64748b";
         ctx.font = "14px Consolas";
-        ctx.fillText(
-          customChartNotes.length > 0
-            ? `Ready: ${customChartTitle} (${activeSpeed.toFixed(2)}X) — Click Start Play`
-            : "Pick a song folder or load [HitObjects], then click Start Play",
-          24,
-          canvas.height / 2
-        );
+        const readyText = currentMode === "survival"
+          ? `Survival ready • Note Speed ${getNoteSpeed().toFixed(2)}X • Rate ${getBaseAudioRate().toFixed(2)}x`
+          : (customChartNotes.length > 0
+            ? `osu! ready: ${customChartTitle} • Note Speed ${getNoteSpeed().toFixed(2)}X • Rate ${getBaseAudioRate().toFixed(2)}x`
+            : "Select an osu! folder or paste [HitObjects] in osu! Mode, then click Start Play");
+        ctx.fillText(readyText, 24, canvas.height / 2);
       }
 
       requestAnimationFrame(frame);
     }
 
-    btnStart.addEventListener("click", async () => {
+    btnRunToggle.addEventListener("click", async () => {
       if (!running) {
         if (!session?.discord_id || !activeChar || activeChar.status !== "alive") {
           renderCharacter(activeChar);
           return;
         }
-        if (customChartNotes.length === 0) {
-          summaryEl.textContent = "Load a .osu folder or paste [HitObjects] first before starting regular chart play.";
+        if (currentMode === "osu" && customChartNotes.length === 0) {
+          summaryEl.textContent = "Load an .osu folder or paste [HitObjects] before starting osu! Mode.";
           return;
         }
 
@@ -1583,51 +1828,40 @@
         stopPreviewAudio();
         previewVideo.pause();
 
-        activeSpeed = getSpeedMultiplier();
+        // Hard reset all run & chart state from zero
+        loopCount = 1;
+        passedThirtySec = false;
         hitsCount = 0;
         missesCount = 0;
         combo = 0;
         maxCombo = 0;
-        virtualClockMs = 0;
-        lastFrameMs = performance.now();
-        customChartIndex = 0;
+        chartClockMs = 0;
+        nextBeatMs = 150;
+        osuChartIndex = 0;
+        streamLane = 0;
+        streamDir = 1;
         tiles = [];
-        updateChartHud();
+        updateHud();
 
         try {
-          summaryEl.textContent = `Loading ${activeAudioName} at ${activeSpeed.toFixed(2)}X...`;
-          await ensureAudioContextAndBuffer();
+          summaryEl.textContent = `Loading ${currentMode === "survival" ? DEFAULT_AUDIO_FILE : activeAudioName}...`;
+          await ensureAudioReady();
         } catch (err) {
-          summaryEl.textContent = `Audio warning (${err.message}) — running chart clock.`;
+          summaryEl.textContent = `Audio warning (${err.message}) — running clock fallback.`;
         }
 
         running = true;
-        btnStart.disabled = false;
-        btnStart.textContent = "Finish Run";
-        piuSelector.classList.remove("open");
+        lastFrameMs = performance.now();
+        btnRunToggle.disabled = false;
+        btnRunToggle.textContent = "End Run";
+        if (currentMode === "osu") osuDrawer.classList.remove("open");
 
-        if (audioCtx && audioBuffer) {
-          const src = audioCtx.createBufferSource();
-          src.buffer = audioBuffer;
-          src.loop = false;
-          src.playbackRate.value = Math.min(2.0, Math.max(0.5, activeSpeed * 0.5 + 0.5));
-          src.connect(audioCtx.destination);
-          src.onended = () => {
-            if (running && playSource === src) {
-              finishRegularRun("Song finished");
-            }
-          };
-          playSource = src;
-          src.start();
-        } else {
-          fallbackEndTimer = setTimeout(() => {
-            if (running) finishRegularRun("Chart timer finished");
-          }, customChartEndMs + 1500);
-        }
-
-        summaryEl.textContent = `Playing "${customChartTitle}" at ${activeSpeed.toFixed(2)}X speed.`;
+        startFreshAudioSegment(handleSegmentEnded);
+        summaryEl.textContent =
+          `Started ${currentMode === "survival" ? "Survival Mode" : `"${customChartTitle}"`} ` +
+          `(Note Speed ${getNoteSpeed().toFixed(2)}X, Rate ${getBaseAudioRate().toFixed(2)}x, Offset ${getOffsetMs()}ms).`;
       } else {
-        finishRegularRun("Ended manually");
+        finishRun("Ended manually", false);
       }
     });
 
@@ -1640,6 +1874,8 @@
 
       const cachedChar = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
       if (cachedChar) renderCharacter(cachedChar);
+      renderDiscordIdentity();
+
       try {
         await handleOAuthCallback();
       } catch (err) {
