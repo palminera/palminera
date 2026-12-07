@@ -579,7 +579,7 @@
         </div>
       </div>
 
-      <div class="muted" id="run-summary" style="margin-top:6px;">Keys: D F J K • Quick Continue: Enter / Space / C on results</div>
+      <div class="muted" id="run-summary" style="margin-top:6px;">Keys: D F J K • Start/Restart: F5 (or Enter when idle) • Quick Continue: Enter / Space / C on results</div>
     </div>
   </div>
 
@@ -595,6 +595,7 @@
     const THIRTY_SEC_MS = 30000;
     const LOOP_TAIL_CUTOFF_MS = 850;
     const HIT_WINDOW_MS = 140;
+    const CHART_LEAD_IN_MS = 1500;
 
     let session = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
     let characters = [];
@@ -671,7 +672,7 @@
     let fallbackTimer = null;
     let loopDurationMs = THIRTY_SEC_MS;
 
-    // Locked audio-anchored clock
+    // Audio-anchored clock locked strictly to playback start
     let playStartAudioCtxSec = 0;
     let playStartChartMs = 0;
     let fallbackChartMs = 0;
@@ -686,7 +687,7 @@
       modeSurvivalBtn.classList.toggle("active", nextMode === "survival");
       modeOsuBtn.classList.toggle("active", nextMode === "osu");
       btnToggleDrawer.style.display = nextMode === "osu" ? "inline-block" : "none";
-      osuDrawer.classList.toggle("open", nextMode === "osu");
+      osuDrawer.classList.remove("open");
 
       if (nextMode === "survival") {
         stopPreviewAudio();
@@ -759,7 +760,6 @@
     }
 
     function applyLiveRateChange(nextRate) {
-      // Re-anchor current chart position before changing rate so clock never jumps
       const currentMs = readCurrentChartMs(0);
       playStartChartMs = currentMs;
       fallbackChartMs = currentMs;
@@ -854,9 +854,9 @@
           i += 1;
         }
         const isChord = group.length >= 2;
-        const relTimeMs = Math.max(0, groupStart - firstTimeMs);
+        const relTimeMs = CHART_LEAD_IN_MS + Math.max(0, groupStart - firstTimeMs);
         for (const item of group) {
-          notes.push({ baseHitTimeMs: relTimeMs, lane: item.lane, isChord, hit: false, missed: false });
+          notes.push({ baseHitTimeMs: relTimeMs, lane: item.lane, isChord });
         }
       }
 
@@ -1242,6 +1242,7 @@
       activeRate = getActiveRate();
       playStartChartMs = 0;
       fallbackChartMs = 0;
+      chartClockMs = 0;
 
       if (audioCtx && audioBuffer) {
         const src = audioCtx.createBufferSource();
@@ -1468,10 +1469,11 @@
     let flashLane = -1;
     let flashUntilMs = 0;
 
+    // Readable visual approach time so 2X feels snappy without instant-dropping notes
     function approachWindowMs() {
       const ns = getNoteSpeed();
-      const thirtyBoost = currentMode === "survival" && passedThirtySec ? 1.2 : 1.0;
-      return Math.max(220, 900 / (ns * thirtyBoost));
+      const thirtyBoost = currentMode === "survival" && passedThirtySec ? 1.15 : 1.0;
+      return Math.max(360, 1250 / (ns * thirtyBoost));
     }
 
     function calcRewards(hits, misses, bestCombo) {
@@ -1556,18 +1558,69 @@
       persistRewards(endedHits, endedMisses, endedMaxCombo);
     }
 
+    async function startOrRestartRun() {
+      if (running) {
+        finishRun("Ended manually", false);
+        return;
+      }
+      if (!session?.discord_id || !activeChar || activeChar.status !== "alive") {
+        renderCharacter(activeChar);
+        return;
+      }
+      if (currentMode === "osu" && customChartNotes.length === 0) {
+        summaryEl.textContent = "Load an .osu folder or paste [HitObjects] before starting osu! Mode.";
+        return;
+      }
+
+      dismissEndOverlay();
+      stopPreviewAudio();
+      previewVideo.pause();
+
+      loopCount = 1;
+      passedThirtySec = false;
+      hitsCount = 0;
+      missesCount = 0;
+      combo = 0;
+      maxCombo = 0;
+      chartClockMs = 0;
+      nextBeatMs = CHART_LEAD_IN_MS;
+      osuChartIndex = 0;
+      streamLane = 0;
+      streamDir = 1;
+      tiles = [];
+      updateHud();
+
+      try {
+        summaryEl.textContent = `Loading ${currentMode === "survival" ? DEFAULT_AUDIO_FILE : activeAudioName}...`;
+        await ensureAudioReady();
+      } catch (err) {
+        summaryEl.textContent = `Audio warning (${err.message}) — running clock fallback.`;
+      }
+
+      // Anchor audio & frame timing together only after audio setup finishes
+      lastFrameMs = performance.now();
+      startFreshAudioSegment(handleSegmentEnded);
+      running = true;
+      btnRunToggle.disabled = false;
+      btnRunToggle.textContent = "End Run";
+      if (currentMode === "osu") osuDrawer.classList.remove("open");
+
+      summaryEl.textContent =
+        `Started ${currentMode === "survival" ? "Survival Mode" : `"${customChartTitle}"`} ` +
+        `(Note Speed ${getNoteSpeed().toFixed(2)}X, Rate ${getBaseAudioRate().toFixed(2)}x, Offset ${getOffsetMs()}ms).`;
+    }
+
     function triggerLoopReset() {
       if (!running) return;
       if (currentMode === "survival") {
         loopCount += 1;
         passedThirtySec = false;
         tiles = [];
-        nextBeatMs = 150;
+        nextBeatMs = CHART_LEAD_IN_MS;
       } else {
         tiles = [];
         osuChartIndex = 0;
       }
-      chartClockMs = 0;
       startFreshAudioSegment(handleSegmentEnded);
       summaryEl.textContent = `Looping cleanly from start (${currentMode === "survival" ? `Survival Loop ${loopCount}` : customChartTitle}).`;
     }
@@ -1623,11 +1676,20 @@
     }
 
     window.addEventListener("keydown", (e) => {
+      const tag = document.activeElement?.tagName;
+      const inTextField = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+
       if (endOverlay.classList.contains("open")) {
         if (e.code === "Enter" || e.code === "Space" || e.code === "KeyC") {
           e.preventDefault();
           dismissEndOverlay();
         }
+        return;
+      }
+
+      if (!inTextField && (e.code === "F5" || (!running && e.code === "Enter")) && !e.repeat) {
+        e.preventDefault();
+        startOrRestartRun();
         return;
       }
 
@@ -1781,56 +1843,7 @@
       requestAnimationFrame(frame);
     }
 
-    btnRunToggle.addEventListener("click", async () => {
-      if (!running) {
-        if (!session?.discord_id || !activeChar || activeChar.status !== "alive") {
-          renderCharacter(activeChar);
-          return;
-        }
-        if (currentMode === "osu" && customChartNotes.length === 0) {
-          summaryEl.textContent = "Load an .osu folder or paste [HitObjects] before starting osu! Mode.";
-          return;
-        }
-
-        dismissEndOverlay();
-        stopPreviewAudio();
-        previewVideo.pause();
-
-        loopCount = 1;
-        passedThirtySec = false;
-        hitsCount = 0;
-        missesCount = 0;
-        combo = 0;
-        maxCombo = 0;
-        chartClockMs = 0;
-        nextBeatMs = 150;
-        osuChartIndex = 0;
-        streamLane = 0;
-        streamDir = 1;
-        tiles = [];
-        updateHud();
-
-        try {
-          summaryEl.textContent = `Loading ${currentMode === "survival" ? DEFAULT_AUDIO_FILE : activeAudioName}...`;
-          await ensureAudioReady();
-        } catch (err) {
-          summaryEl.textContent = `Audio warning (${err.message}) — running clock fallback.`;
-        }
-
-        running = true;
-        lastFrameMs = performance.now();
-        btnRunToggle.disabled = false;
-        btnRunToggle.textContent = "End Run";
-        if (currentMode === "osu") osuDrawer.classList.remove("open");
-
-        startFreshAudioSegment(handleSegmentEnded);
-        summaryEl.textContent =
-          `Started ${currentMode === "survival" ? "Survival Mode" : `"${customChartTitle}"`} ` +
-          `(Note Speed ${getNoteSpeed().toFixed(2)}X, Rate ${getBaseAudioRate().toFixed(2)}x, Offset ${getOffsetMs()}ms).`;
-      } else {
-        finishRun("Ended manually", false);
-      }
-    });
+    btnRunToggle.addEventListener("click", startOrRestartRun);
 
     (async function init() {
       const savedOsu = localStorage.getItem(OSU_STORAGE_KEY);
