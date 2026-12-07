@@ -532,6 +532,7 @@
         <button type="button" id="btn-offset-plus" style="padding:3px 7px;">+10</button>
 
         <label class="toggle-chip" style="margin-left:6px;"><input type="checkbox" id="view-3d-toggle" /> 3D View</label>
+        <label class="toggle-chip" style="margin-left:6px;" title="Turn off lane flash lights on key press"><input type="checkbox" id="no-key-lights-toggle" /> Key Lights Off</label>
         <label class="toggle-chip loop-toggle"><input type="checkbox" id="loop-toggle" /> Loop</label>
       </div>
 
@@ -603,6 +604,7 @@
     const CACHE_KEY = "chant_deflect_active_char";
     const SESSION_KEY = "palminera_discord_session";
     const OSU_STORAGE_KEY = "palminera_custom_osu_raw";
+    const KEY_LIGHTS_OFF_STORAGE_KEY = "palminera_key_lights_off";
 
     const BASE_BPM = 150;
     const THIRTY_SEC_MS = 30000;
@@ -638,8 +640,14 @@
     const btnOffsetMinus = document.getElementById("btn-offset-minus");
     const btnOffsetPlus = document.getElementById("btn-offset-plus");
     const view3dToggle = document.getElementById("view-3d-toggle");
+    const noKeyLightsToggle = document.getElementById("no-key-lights-toggle");
     const loopToggle = document.getElementById("loop-toggle");
     const speedButtons = Array.from(document.querySelectorAll(".speed-btn"));
+
+    noKeyLightsToggle.checked = localStorage.getItem(KEY_LIGHTS_OFF_STORAGE_KEY) === "1";
+    noKeyLightsToggle.addEventListener("change", () => {
+      localStorage.setItem(KEY_LIGHTS_OFF_STORAGE_KEY, noKeyLightsToggle.checked ? "1" : "0");
+    });
 
     const btnPickFolder = document.getElementById("btn-pick-folder");
     const dirFallbackInput = document.getElementById("dir-fallback-input");
@@ -1916,13 +1924,14 @@
 
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       const use3D = Boolean(view3dToggle.checked);
+      const keyLightsOff = Boolean(noKeyLightsToggle.checked);
       const hitLineY = canvas.height - 48;
 
       for (let i = 0; i < 4; i++) {
         const topSeg = projectSekaiPoint(i, 0, hitLineY, use3D);
         const botSeg = projectSekaiPoint(i, 1, hitLineY, use3D);
         const endSeg = projectSekaiPoint(i, 1.12, hitLineY, use3D);
-        const lit = running && ((i === flashLane && nowPerfMs < flashUntilMs) || heldLanes[i]);
+        const lit = !keyLightsOff && running && ((i === flashLane && nowPerfMs < flashUntilMs) || heldLanes[i]);
 
         ctx.beginPath();
         ctx.moveTo(topSeg.left, topSeg.y);
