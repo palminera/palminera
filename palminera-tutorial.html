@@ -119,7 +119,8 @@
     cursor: pointer;
     font-size: 0.8rem;
   }
-  button:hover { background: #29334a; }
+  button:hover:not(:disabled) { background: #29334a; }
+  button:disabled, input:disabled { opacity: 0.45; cursor: not-allowed; }
   #quick-ref {
     width: 920px;
     margin-top: 6px;
@@ -166,7 +167,7 @@
   <div>
     <div>STATE: <span id="phase-txt" style="color:#7dd3fc;">TRAINING</span> | GOLD: <span id="gold-txt">0</span>g</div>
     <div style="margin-top:5px; color:#e2e8f0; min-height:34px;" id="status-log">
-      Local session only. No cloud sync or preset test stats.
+      Verifying active character status...
     </div>
   </div>
   <div>
@@ -223,11 +224,14 @@ const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const input = document.getElementById('cmd-input');
 
+const API_BASE = 'https://palminera-api.trollwarlordpolo.workers.dev';
 const STORAGE_KEY = 'chant_deflect_active_char';
+const SESSION_KEY = 'palminera_discord_session';
+const AUTO_CLOSE_SECONDS = 4;
 
-function loadLocalCharacter() {
+function readJson(key) {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === 'object' ? parsed : null;
@@ -236,23 +240,31 @@ function loadLocalCharacter() {
   }
 }
 
-function createFreshHero() {
-  const saved = loadLocalCharacter();
-  const baseHp = Number(saved?.max_hp) || 100;
-  const baseStam = Number(saved?.max_sta) || 100;
+function loadLocalCharacter() {
+  return readJson(STORAGE_KEY);
+}
+
+function loadDiscordSession() {
+  return readJson(SESSION_KEY);
+}
+
+function createFreshHero(saved = null) {
+  const rec = saved ?? loadLocalCharacter();
+  const baseHp = Number(rec?.max_hp) || 100;
+  const baseStam = Number(rec?.max_sta) || 100;
   return {
-    name: saved?.char_name || 'NOVICE',
-    level: Number(saved?.level) || 1,
-    str: Number(saved?.str) || 0,
-    int: Number(saved?.int_stat ?? saved?.int) || 0,
-    agi: Number(saved?.agi) || 0,
-    sta: Number(saved?.sta_stat ?? saved?.sta) || 0,
-    lck: Number(saved?.lck) || 0,
-    hp: baseHp,
+    name: rec?.char_name || 'NOVICE',
+    level: Number(rec?.level) || 1,
+    str: Number(rec?.str) || 0,
+    int: Number(rec?.int_stat ?? rec?.int) || 0,
+    agi: Number(rec?.agi) || 0,
+    sta: Number(rec?.sta_stat ?? rec?.sta) || 0,
+    lck: Number(rec?.lck) || 0,
+    hp: rec ? baseHp : 0,
     maxHp: baseHp,
-    stam: baseStam,
+    stam: rec ? baseStam : 0,
     maxStam: baseStam,
-    gold: Number(saved?.gold) || 0,
+    gold: Number(rec?.gold) || 0,
     dodgeTimer: 0,
     parryTimer: 0,
     deflectTimer: 0,
@@ -264,10 +276,13 @@ function createFreshHero() {
   };
 }
 
-let hero = createFreshHero();
+let hero = createFreshHero(null);
 
 const state = {
-  mode: 'combat', // 'combat' | 'rush'
+  mode: 'locked', // 'locked' | 'combat' | 'rush'
+  lockReason: 'Verifying character status...',
+  closeSecondsLeft: 0,
+  closeIntervalId: null,
   tutorialStep: 1,
   hitstop: 0,
   shake: 0,
@@ -344,6 +359,105 @@ const SKILLS = {
   enhance:   { type: 'mod',     mult: 2.0, stam: 12, stunGain: 15, color: '#facc15' }
 };
 
+function clearCloseTimer() {
+  if (state.closeIntervalId) {
+    clearInterval(state.closeIntervalId);
+    state.closeIntervalId = null;
+  }
+}
+
+function setControlsLocked(locked) {
+  input.disabled = locked;
+  document.getElementById('btn-aff').disabled = locked;
+  document.getElementById('btn-notebook').disabled = locked;
+  document.getElementById('btn-reset').disabled = locked;
+  if (locked) {
+    document.getElementById('notebook-modal').style.display = 'none';
+  }
+}
+
+function lockTutorial(reason) {
+  state.mode = 'locked';
+  state.lockReason = reason;
+  state.closeSecondsLeft = AUTO_CLOSE_SECONDS;
+  state.orbs = [];
+  state.playerProjectiles = [];
+  state.fallingWords = [];
+  hero.hp = 0;
+  hero.stam = 0;
+  setControlsLocked(true);
+  setLog(reason);
+
+  clearCloseTimer();
+  state.closeIntervalId = setInterval(() => {
+    state.closeSecondsLeft -= 1;
+    if (state.closeSecondsLeft <= 0) {
+      state.closeSecondsLeft = 0;
+      clearCloseTimer();
+      try {
+        window.close();
+      } catch (_) {
+        // Ignored when browser blocks tab close
+      }
+    }
+  }, 1000);
+}
+
+async function verifyTutorialCharacter() {
+  setControlsLocked(true);
+  const saved = loadLocalCharacter();
+  const sess = loadDiscordSession();
+  const discordId = sess?.discord_id || saved?.discord_id || null;
+
+  if (!discordId && !saved?.id) {
+    lockTutorial('No active character found. Create an alive character first.');
+    return;
+  }
+
+  try {
+    const res = await fetch(`${API_BASE}/api/characters`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const rows = await res.json();
+    if (!Array.isArray(rows)) throw new Error('Invalid response');
+
+    const matches = discordId
+      ? rows.filter((r) => String(r.discord_id || '') === String(discordId))
+      : rows.filter((r) => String(r.id || '') === String(saved.id));
+
+    const latest = matches.length > 0 ? matches[matches.length - 1] : null;
+    if (!latest) {
+      localStorage.removeItem(STORAGE_KEY);
+      lockTutorial('No character found on account. Create a new character to access Tutorial 1.');
+      return;
+    }
+
+    if (String(latest.status || '').toLowerCase() !== 'alive') {
+      localStorage.removeItem(STORAGE_KEY);
+      lockTutorial(`${latest.char_name || 'Character'} is ${latest.status || 'dead'}. Tutorial access locked.`);
+      return;
+    }
+
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(latest));
+    hero = createFreshHero(latest);
+    state.mode = 'combat';
+    setControlsLocked(false);
+    syncHeroHudHeader();
+    setLog(`Verified ${hero.name} (${hero.status || 'alive'}). Ready for Tutorial 1.`);
+    input.focus();
+  } catch (_) {
+    if (saved && String(saved.status || '').toLowerCase() === 'alive') {
+      hero = createFreshHero(saved);
+      state.mode = 'combat';
+      setControlsLocked(false);
+      syncHeroHudHeader();
+      setLog('Offline fallback: using local alive character.');
+      input.focus();
+      return;
+    }
+    lockTutorial('No alive character available. Tutorial access locked.');
+  }
+}
+
 function syncHeroHudHeader() {
   document.getElementById('hero-name').textContent = hero.name;
   document.getElementById('hero-meta').textContent =
@@ -404,7 +518,7 @@ function renderChantBuffer() {
 }
 
 function addStunBuildup(amount) {
-  if (state.target.stunTimer > 0 || state.mode === 'rush') return;
+  if (state.mode === 'locked' || state.target.stunTimer > 0 || state.mode === 'rush') return;
   state.target.stunBuildup = Math.min(100, state.target.stunBuildup + amount);
   if (state.target.stunBuildup >= 100) {
     state.target.stunBuildup = 0;
@@ -413,6 +527,7 @@ function addStunBuildup(amount) {
 }
 
 function spawnPlayerProjectile(opts) {
+  if (state.mode === 'locked') return;
   state.playerProjectiles.push({
     x: opts.x ?? (PLAYER_X + 28),
     y: opts.y ?? LANES.mid,
@@ -469,6 +584,7 @@ function resolveProjectileImpact(proj) {
 }
 
 function startWordStun() {
+  if (state.mode === 'locked') return;
   state.mode = 'rush';
   state.rushTimer = 12.0;
   state.rushWordsCleared = 0;
@@ -500,6 +616,7 @@ function spawnFallingWord() {
 }
 
 function endWordStun() {
+  if (state.mode === 'locked') return;
   state.mode = 'combat';
   const bonus = Math.min(5.0, state.rushWordsCleared * 0.35);
   state.target.stunTimer = 4.0 + bonus;
@@ -548,6 +665,7 @@ input.addEventListener('input', () => {
 });
 
 function executeSingle(rawInput) {
+  if (state.mode === 'locked') return;
   const key = rawInput.trim().toLowerCase();
   const sk = SKILLS[key];
   if (!sk) {
@@ -662,6 +780,7 @@ function executeSingle(rawInput) {
 }
 
 function executeFusion(chain) {
+  if (state.mode === 'locked') return;
   let totalBase = 0;
   let totalStam = 0;
   let totalStun = 0;
@@ -714,8 +833,15 @@ function executeFusion(chain) {
   advanceTutorialStep(2);
 }
 
+window.addEventListener('keydown', (e) => {
+  if (state.mode === 'locked') {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+}, true);
+
 input.addEventListener('keydown', (e) => {
-  if (hero.selfStunTimer > 0) {
+  if (state.mode === 'locked' || hero.selfStunTimer > 0) {
     e.preventDefault();
     return;
   }
@@ -742,6 +868,7 @@ input.addEventListener('keydown', (e) => {
 });
 
 document.getElementById('btn-aff').addEventListener('click', () => {
+  if (state.mode === 'locked') return;
   state.target.fireAffinity = !state.target.fireAffinity;
   const el = document.getElementById('boss-aff');
   el.textContent = state.target.fireAffinity ? '[FIRE AFFINITY]' : '[NEUTRAL]';
@@ -753,11 +880,13 @@ document.getElementById('btn-aff').addEventListener('click', () => {
 });
 
 document.getElementById('btn-notebook').addEventListener('click', () => {
+  if (state.mode === 'locked') return;
   document.getElementById('notebook-modal').style.display = 'block';
   input.focus();
 });
 
 document.getElementById('btn-reset').addEventListener('click', () => {
+  if (state.mode === 'locked') return;
   hero = createFreshHero();
   syncHeroHudHeader();
   state.mode = 'combat';
@@ -907,6 +1036,28 @@ function drawDummyTarget(t) {
   }
 }
 
+function drawLockedOverlay() {
+  ctx.fillStyle = 'rgba(9, 12, 19, 0.9)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.fillStyle = '#f87171';
+  ctx.font = 'bold 22px Consolas';
+  ctx.textAlign = 'center';
+  ctx.fillText('ACCESS LOCKED — NO ALIVE CHARACTER', canvas.width / 2, canvas.height / 2 - 20);
+
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '13px Consolas';
+  ctx.fillText(state.lockReason || 'Create a new character to access Tutorial 1.', canvas.width / 2, canvas.height / 2 + 8);
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '12px Consolas';
+  const statusLine = state.closeSecondsLeft > 0
+    ? `Closing tab in ${state.closeSecondsLeft}s...`
+    : 'Tab lock active — refreshing will remain blocked until a new alive character is created.';
+  ctx.fillText(statusLine, canvas.width / 2, canvas.height / 2 + 34);
+  ctx.textAlign = 'left';
+}
+
 let lastTime = performance.now();
 function loop(now) {
   const rawDt = Math.min(0.05, (now - lastTime) / 1000);
@@ -919,6 +1070,19 @@ function loop(now) {
   }
   const dt = rawDt;
   state.animTime += dt;
+
+  if (state.mode === 'locked') {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    drawLockedOverlay();
+    document.getElementById('hp-txt').textContent = `0/${hero.maxHp}`;
+    document.getElementById('hp-bar').style.width = '0%';
+    document.getElementById('stam-txt').textContent = `0/${hero.maxStam}`;
+    document.getElementById('stam-bar').style.width = '0%';
+    document.getElementById('phase-txt').textContent = 'LOCKED';
+    document.getElementById('phase-txt').style.color = '#ef4444';
+    requestAnimationFrame(loop);
+    return;
+  }
 
   hero.stam = Math.min(hero.maxStam, hero.stam + 10 * dt);
   if (hero.dodgeTimer > 0) hero.dodgeTimer = Math.max(0, hero.dodgeTimer - dt);
@@ -1194,6 +1358,7 @@ function loop(now) {
 
 syncHeroHudHeader();
 renderChantBuffer();
+verifyTutorialCharacter();
 requestAnimationFrame(loop);
 </script>
 </body>
