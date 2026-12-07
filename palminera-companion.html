@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Palminera Companion — Survival Piano Tiles (150 BPM)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0b0e14;
+      color: #e6e8ef;
+      font-family: Consolas, "Courier New", monospace;
+      padding: 14px;
+    }
+    .shell { max-width: 800px; margin: 0 auto; display: grid; gap: 12px; }
+    .panel {
+      background: #121722;
+      border: 1px solid #263044;
+      border-radius: 8px;
+      padding: 12px;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    h1 { font-size: 1rem; color: #7dd3fc; }
+    h2 { font-size: 0.9rem; color: #93c5fd; margin-bottom: 6px; }
+    input, select, button {
+      background: #1b2436;
+      color: #e6e8ef;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-family: inherit;
+      font-size: 0.84rem;
+    }
+    button { cursor: pointer; }
+    button:hover:not(:disabled) { border-color: #7dd3fc; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .stat-box {
+      background: #0d121b;
+      border: 1px solid #1e293b;
+      border-radius: 6px;
+      padding: 8px;
+    }
+    .stat-label { font-size: 0.7rem; color: #94a3b8; }
+    .stat-val { font-size: 0.92rem; font-weight: bold; margin-top: 2px; }
+    .links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
+    .links a {
+      color: #7dd3fc;
+      text-decoration: none;
+      border: 1px solid #2a3952;
+      padding: 5px 9px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+    }
+    canvas {
+      width: 100%;
+      height: 270px;
+      background: #090c12;
+      border: 1px solid #263044;
+      border-radius: 6px;
+      display: block;
+      margin-top: 8px;
+    }
+    .muted { color: #94a3b8; font-size: 0.78rem; }
+    .warn { color: #fbbf24; font-size: 0.78rem; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="panel">
+      <div class="row">
+        <div>
+          <h1>PALMINERA COMPANION</h1>
+          <div class="muted" id="sync-status">Checking Discord session &amp; palminera-api...</div>
+        </div>
+        <div class="controls">
+          <button id="btn-discord-login">Login with Discord</button>
+          <button id="btn-discord-logout" style="display:none;">Logout</button>
+          <select id="char-select" style="min-width:175px;" disabled></select>
+          <button id="btn-sync" disabled>Sync Now</button>
+        </div>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-box"><div class="stat-label">DISCORD ID</div><div class="stat-val" id="s-discord">Not logged in</div></div>
+        <div class="stat-box"><div class="stat-label">CHARACTER</div><div class="stat-val" id="s-name">—</div></div>
+        <div class="stat-box"><div class="stat-label">STATUS</div><div class="stat-val" id="s-status">—</div></div>
+        <div class="stat-box"><div class="stat-label">LV / XP</div><div class="stat-val" id="s-lv">—</div></div>
+        <div class="stat-box"><div class="stat-label">GOLD</div><div class="stat-val" id="s-gold">—</div></div>
+        <div class="stat-box"><div class="stat-label">STR / INT / AGI / LCK</div><div class="stat-val" id="s-core">—</div></div>
+      </div>
+
+      <div class="links">
+        <a href="https://palminera.github.io/palminera/char-create.html" target="_blank" rel="noopener">Character Create</a>
+        <a href="https://palminera.github.io/palminera/palminera-tutorial.html" target="_blank" rel="noopener">Tutorial 1</a>
+        <a href="https://palminera.github.io/palminera/graveyard.html" target="_blank" rel="noopener">Graveyard</a>
+        <span class="warn" id="auth-gate-note">Log in with Discord first to unlock survival runs &amp; rewards.</span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="row">
+        <h2>SURVIVAL PIANO TILES — LOCKED 150 BPM</h2>
+        <div class="controls">
+          <label class="muted">Offset ms <input id="offset-input" type="number" value="0" min="-250" max="250" style="width:72px;" /></label>
+          <button id="btn-survival-toggle" disabled>Start Survival</button>
+        </div>
+      </div>
+      <div class="row" style="margin-top:6px;">
+        <div class="muted" id="survival-hud">Hits: 0 | Rate: 1.00x (150 BPM) | Pending: +0 XP, +0g</div>
+        <div class="muted">Keys: D F J K • Do not miss or press wrong lane</div>
+      </div>
+      <canvas id="tiles-canvas" width="770" height="270"></canvas>
+      <div class="muted" id="run-summary" style="margin-top:6px;">Log in with Discord and select an alive character to play survival mode.</div>
+    </div>
+  </div>
+
+  <script>
+    // Update this filename if your uploaded track in palminera/palminera uses another name/extension
+    const AUDIO_FILE = "./survival-piano.mp3";
+    const API_BASE = "https://palminera-api.trollwarlordpolo.workers.dev";
+    const DISCORD_CLIENT_ID = "1579410765893341254";
+    const CACHE_KEY = "chant_deflect_active_char";
+    const SESSION_KEY = "palminera_discord_session";
+
+    const BASE_BPM = 150; // Locked starting BPM; cannot be changed by player
+    const RATE_STEP_PER_HIT = 0.012; // Speed + pitch ramp per tile hit
+    const MAX_PLAYBACK_RATE = 2.0;
+
+    let session = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
+    let characters = [];
+    let activeChar = null;
+
+    const charSelect = document.getElementById("char-select");
+    const syncStatus = document.getElementById("sync-status");
+    const btnLogin = document.getElementById("btn-discord-login");
+    const btnLogout = document.getElementById("btn-discord-logout");
+    const btnSync = document.getElementById("btn-sync");
+    const btnStart = document.getElementById("btn-survival-toggle");
+    const gateNote = document.getElementById("auth-gate-note");
+
+    function getRedirectUri() {
+      return `${window.location.origin}${window.location.pathname}`;
+    }
+
+    function startDiscordOAuth() {
+      const state = crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
+      sessionStorage.setItem("palminera_oauth_state", state);
+      const params = new URLSearchParams({
+        client_id: DISCORD_CLIENT_ID,
+        response_type: "code",
+        scope: "identify",
+        redirect_uri: getRedirectUri(),
+        state
+      });
+      window.location.href = `https://discord.com/oauth2/authorize?${params.toString()}`;
+    }
+
+    async function handleOAuthCallback() {
+      const url = new URL(window.location.href);
+      const code = url.searchParams.get("code");
+      const returnedState = url.searchParams.get("state");
+      if (!code) return;
+
+      const expectedState = sessionStorage.getItem("palminera_oauth_state");
+      sessionStorage.removeItem("palminera_oauth_state");
+      window.history.replaceState({}, document.title, getRedirectUri());
+
+      if (expectedState && returnedState && expectedState !== returnedState) {
+        syncStatus.textContent = "OAuth state mismatch. Please try logging in again.";
+        return;
+      }
+
+      syncStatus.textContent = "Verifying Discord login via palminera-api...";
+      const res = await fetch(`${API_BASE}/api/auth/discord`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, redirect_uri: getRedirectUri() })
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.discord_id) {
+        throw new Error(data?.error || "Discord authentication failed");
+      }
+
+      session = {
+        discord_id: String(data.discord_id),
+        username: data.username || ""
+      };
+      localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    }
+
+    function renderCharacter(ch) {
+      activeChar = ch || null;
+      if (ch) {
+        localStorage.setItem(CACHE_KEY, JSON.stringify(ch));
+      }
+
+      document.getElementById("s-discord").textContent = session?.discord_id
+        ? `${session.username ? session.username + " " : ""}(${session.discord_id})`
+        : "Not logged in";
+      document.getElementById("s-name").textContent = ch ? ch.char_name : "—";
+      document.getElementById("s-status").textContent = ch ? ch.status : "—";
+      document.getElementById("s-lv").textContent = ch ? `Lv.${ch.level} (${ch.xp} XP)` : "—";
+      document.getElementById("s-gold").textContent = ch ? `${ch.gold}g` : "—";
+      document.getElementById("s-core").textContent = ch
+        ? `${ch.str}/${ch.int_stat}/${ch.agi}/${ch.lck}`
+        : "—";
+
+      const loggedIn = Boolean(session?.discord_id);
+      btnLogin.style.display = loggedIn ? "none" : "inline-block";
+      btnLogout.style.display = loggedIn ? "inline-block" : "none";
+      charSelect.disabled = !loggedIn || characters.length === 0;
+      btnSync.disabled = !loggedIn;
+
+      const canPlay = Boolean(loggedIn && activeChar && activeChar.status === "alive");
+      btnStart.disabled = !canPlay && !running;
+
+      if (!loggedIn) {
+        gateNote.textContent = "Log in with Discord first to unlock survival runs & rewards.";
+      } else if (!activeChar) {
+        gateNote.textContent = "No character found for this Discord account—create one in Character Create.";
+      } else if (activeChar.status !== "alive") {
+        gateNote.textContent = `${activeChar.char_name} is "${activeChar.status}". Create a new character to run survival.`;
+      } else {
+        gateNote.textContent = `Ready as ${activeChar.char_name} (Locked ${BASE_BPM} BPM survival).`;
+      }
+    }
+
+    async function syncCharacters() {
+      if (!session?.discord_id) {
+        characters = [];
+        charSelect.innerHTML = "";
+        renderCharacter(null);
+        syncStatus.textContent = "Discord login required to sync characters.";
+        return;
+      }
+
+      syncStatus.textContent = "Syncing characters from palminera-api...";
+      try {
+        const res = await fetch(`${API_BASE}/api/characters`);
+        const data = await res.json();
+        if (!res.ok || !Array.isArray(data)) {
+          throw new Error(data?.error || "Failed to load characters");
+        }
+
+        characters = data.filter((row) => String(row.discord_id || "") === String(session.discord_id));
+        charSelect.innerHTML = "";
+
+        characters.forEach((row) => {
+          const opt = document.createElement("option");
+          opt.value = row.id;
+          opt.textContent = `${row.char_name} [${row.status}] (${row.gold}g)`;
+          charSelect.appendChild(opt);
+        });
+
+        const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
+        const chosen =
+          characters.find((r) => String(r.id) === String(activeChar?.id || cached?.id)) ||
+          characters.find((r) => r.status === "alive") ||
+          characters[0] ||
+          null;
+
+        if (chosen) {
+          charSelect.value = chosen.id;
+        }
+        renderCharacter(chosen);
+        syncStatus.textContent = `Synced ${characters.length} character(s) at ${new Date().toLocaleTimeString()}`;
+      } catch (err) {
+        syncStatus.textContent = `Sync error: ${err.message}`;
+      }
+    }
+
+    btnLogin.addEventListener("click", startDiscordOAuth);
+    btnLogout.addEventListener("click", () => {
+      session = null;
+      characters = [];
+      localStorage.removeItem(SESSION_KEY);
+      charSelect.innerHTML = "";
+      renderCharacter(null);
+      syncStatus.textContent = "Logged out of Discord.";
+    });
+    charSelect.addEventListener("change", () => {
+      const found = characters.find((r) => String(r.id) === String(charSelect.value));
+      renderCharacter(found || null);
+    });
+    btnSync.addEventListener("click", syncCharacters);
+    window.addEventListener("focus", () => {
+      if (!running) syncCharacters();
+    });
+
+    // --- Web Audio API Loop + Speed/Pitch Ramp ---
+    let audioCtx = null;
+    let audioBuffer = null;
+    let audioSource = null;
+
+    async function ensureAudioLoaded() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContextClass();
+      }
+      if (audioCtx.state === "suspended") {
+        await audioCtx.resume();
+      }
+      if (!audioBuffer) {
+        const response = await fetch(AUDIO_FILE);
+        if (!response.ok) {
+          throw new Error(`Could not fetch ${AUDIO_FILE} (${response.status})`);
+        }
+        const arrBuf = await response.arrayBuffer();
+        audioBuffer = await audioCtx.decodeAudioData(arrBuf);
+      }
+    }
+
+    function startAudioLoop(initialRate) {
+      stopAudioLoop();
+      if (!audioCtx || !audioBuffer) return;
+      audioSource = audioCtx.createBufferSource();
+      audioSource.buffer = audioBuffer;
+      audioSource.loop = true;
+      audioSource.playbackRate.value = initialRate;
+      audioSource.connect(audioCtx.destination);
+      audioSource.start();
+    }
+
+    function stopAudioLoop() {
+      if (audioSource) {
+        try { audioSource.stop(); } catch (_) {}
+        try { audioSource.disconnect(); } catch (_) {}
+        audioSource = null;
+      }
+    }
+
+    // --- Survival Piano Tiles (150 BPM base, escalating rate, beat-locked spawning) ---
+    const LANES = ["KeyD", "KeyF", "KeyJ", "KeyK"];
+    const LANE_LABELS = ["D", "F", "J", "K"];
+    const canvas = document.getElementById("tiles-canvas");
+    const ctx = canvas.getContext("2d");
+    const hud = document.getElementById("survival-hud");
+    const summaryEl = document.getElementById("run-summary");
+
+    let running = false;
+    let tilesHit = 0;
+    let playbackRate = 1.0;
+    let virtualClockMs = 0;
+    let lastFrameMs = 0;
+    let nextBeatMs = 0;
+    let lastLane = -1;
+    let tiles = []; // { lane, hitTimeMs, hit }
+    let flashLane = -1;
+    let flashUntilMs = 0;
+
+    function currentBpm() {
+      return BASE_BPM * playbackRate;
+    }
+
+    function currentBeatMs() {
+      return 60000 / currentBpm();
+    }
+
+    function approachWindowMs() {
+      // Tiles fall faster as playbackRate increases
+      return Math.max(420, 1200 / playbackRate);
+    }
+
+    function calcRewards(hitsCount) {
+      return {
+        xp: hitsCount * 2,
+        gold: Math.floor(hitsCount / 5)
+      };
+    }
+
+    function updateSurvivalHud() {
+      const rewards = calcRewards(tilesHit);
+      hud.textContent =
+        `Hits: ${tilesHit} | Rate: ${playbackRate.toFixed(2)}x (${Math.round(currentBpm())} BPM) | ` +
+        `Rewards: +${rewards.xp} XP, +${rewards.gold}g`;
+    }
+
+    function chooseNextLane() {
+      const candidates = [0, 1, 2, 3].filter((l) => l !== lastLane);
+      const lane = candidates[Math.floor(Math.random() * candidates.length)];
+      lastLane = lane;
+      return lane;
+    }
+
+    function spawnTileForBeat(beatTimeMs) {
+      tiles.push({
+        lane: chooseNextLane(),
+        hitTimeMs: beatTimeMs + approachWindowMs(),
+        hit: false
+      });
+    }
+
+    async function persistRunRewards(finalHits) {
+      const rewards = calcRewards(finalHits);
+      if (!session?.discord_id || !activeChar?.id || (rewards.xp <= 0 && rewards.gold <= 0)) {
+        summaryEl.textContent = `Run ended with ${finalHits} hit(s). No extra XP/Gold earned this run.`;
+        return;
+      }
+
+      const nextXp = Number(activeChar.xp || 0) + rewards.xp;
+      const nextGold = Number(activeChar.gold || 0) + rewards.gold;
+      summaryEl.textContent = `Run ended with ${finalHits} hit(s)! Saving +${rewards.xp} XP and +${rewards.gold}g...`;
+
+      try {
+        const res = await fetch(`${API_BASE}/api/characters/${encodeURIComponent(activeChar.id)}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            discord_id: session.discord_id,
+            xp: nextXp,
+            gold: nextGold
+          })
+        });
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData?.error || `PATCH failed (${res.status})`);
+        }
+        await syncCharacters();
+        summaryEl.textContent =
+          `Run ended with ${finalHits} hit(s)! Claimed +${rewards.xp} XP and +${rewards.gold}g on ${activeChar.char_name}.`;
+      } catch (err) {
+        summaryEl.textContent = `Run ended with ${finalHits} hit(s), but reward sync failed: ${err.message}`;
+      }
+    }
+
+    function endSurvivalRun(reason) {
+      if (!running) return;
+      running = false;
+      stopAudioLoop();
+      btnStart.textContent = "Start Survival";
+      const endedHits = tilesHit;
+      tiles = [];
+      renderCharacter(activeChar);
+      persistRunRewards(endedHits);
+      summaryEl.textContent += ` (${reason})`;
+    }
+
+    function handleLanePress(laneIdx, nowPerfMs) {
+      if (!running) return;
+      flashLane = laneIdx;
+      flashUntilMs = nowPerfMs + 90;
+
+      const offsetMs = Number(document.getElementById("offset-input").value) || 0;
+      const judgedTimeMs = virtualClockMs + offsetMs;
+      const hitWindowMs = Math.max(120, currentBeatMs() * 0.45);
+
+      let candidate = null;
+      let bestDiff = Infinity;
+      for (const t of tiles) {
+        if (t.hit || t.lane !== laneIdx) continue;
+        const diff = Math.abs(t.hitTimeMs - judgedTimeMs);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          candidate = t;
+        }
+      }
+
+      if (candidate && bestDiff <= hitWindowMs) {
+        candidate.hit = true;
+        tilesHit += 1;
+        playbackRate = Math.min(MAX_PLAYBACK_RATE, Number((1.0 + tilesHit * RATE_STEP_PER_HIT).toFixed(3)));
+        if (audioSource) {
+          audioSource.playbackRate.value = playbackRate;
+        }
+        updateSurvivalHud();
+      } else {
+        endSurvivalRun(`Wrong lane or off-beat on ${LANE_LABELS[laneIdx]}`);
+      }
+    }
+
+    window.addEventListener("keydown", (e) => {
+      const idx = LANES.indexOf(e.code);
+      if (idx !== -1 && !e.repeat) {
+        e.preventDefault();
+        handleLanePress(idx, performance.now());
+      }
+    });
+
+    canvas.addEventListener("pointerdown", (e) => {
+      if (!running) return;
+      const rect = canvas.getBoundingClientRect();
+      const relX = ((e.clientX - rect.left) / rect.width) * canvas.width;
+      const laneIdx = Math.min(3, Math.max(0, Math.floor(relX / (canvas.width / 4))));
+      handleLanePress(laneIdx, performance.now());
+    });
+
+    function frame(nowPerfMs) {
+      if (!lastFrameMs) lastFrameMs = nowPerfMs;
+      const deltaMs = Math.min(100, nowPerfMs - lastFrameMs);
+      lastFrameMs = nowPerfMs;
+
+      if (running) {
+        virtualClockMs += deltaMs;
+        while (nextBeatMs <= virtualClockMs) {
+          spawnTileForBeat(nextBeatMs);
+          nextBeatMs += currentBeatMs();
+        }
+      }
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const laneW = canvas.width / 4;
+      const hitLineY = canvas.height - 38;
+
+      for (let i = 0; i < 4; i++) {
+        const x = i * laneW;
+        ctx.fillStyle = (running && i === flashLane && nowPerfMs < flashUntilMs) ? "#16263d" : "#0b0f17";
+        ctx.fillRect(x, 0, laneW, canvas.height);
+        ctx.strokeStyle = "#1e293b";
+        ctx.strokeRect(x, 0, laneW, canvas.height);
+
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "13px Consolas";
+        ctx.fillText(LANE_LABELS[i], x + laneW / 2 - 4, hitLineY + 24);
+      }
+
+      // Hit line
+      ctx.strokeStyle = "#7dd3fc";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, hitLineY);
+      ctx.lineTo(canvas.width, hitLineY);
+      ctx.stroke();
+      ctx.lineWidth = 1;
+
+      if (running) {
+        const windowMs = approachWindowMs();
+        const missCutoffMs = Math.max(110, currentBeatMs() * 0.45);
+        for (const t of tiles) {
+          if (t.hit) continue;
+          const timeUntilHit = t.hitTimeMs - virtualClockMs;
+          if (timeUntilHit < -missCutoffMs) {
+            endSurvivalRun(`Missed tile in lane ${LANE_LABELS[t.lane]}`);
+            break;
+          }
+          const progress = 1 - timeUntilHit / windowMs;
+          const y = progress * hitLineY;
+          const x = t.lane * laneW + 12;
+          ctx.fillStyle = "#38bdf8";
+          ctx.fillRect(x, y - 14, laneW - 24, 28);
+        }
+        tiles = tiles.filter((t) => !t.hit);
+      }
+
+      requestAnimationFrame(frame);
+    }
+
+    btnStart.addEventListener("click", async () => {
+      if (!running) {
+        if (!session?.discord_id || !activeChar || activeChar.status !== "alive") {
+          renderCharacter(activeChar);
+          return;
+        }
+        try {
+          summaryEl.textContent = `Loading ${AUDIO_FILE}...`;
+          await ensureAudioLoaded();
+        } catch (err) {
+          summaryEl.textContent = `Audio load warning (${err.message})—starting beat clock anyway.`;
+        }
+
+        running = true;
+        tilesHit = 0;
+        playbackRate = 1.0;
+        virtualClockMs = 0;
+        lastFrameMs = performance.now();
+        nextBeatMs = 0;
+        lastLane = -1;
+        tiles = [];
+        btnStart.disabled = false;
+        btnStart.textContent = "End Run";
+        summaryEl.textContent = "Survival active! Locked 150 BPM—speed & tone ramp as you hit tiles.";
+        updateSurvivalHud();
+        startAudioLoop(playbackRate);
+      } else {
+        endSurvivalRun("Ended manually");
+      }
+    });
+
+    (async function init() {
+      const cachedChar = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
+      if (cachedChar) renderCharacter(cachedChar);
+      try {
+        await handleOAuthCallback();
+      } catch (err) {
+        syncStatus.textContent = `Auth error: ${err.message}`;
+      }
+      await syncCharacters();
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>
