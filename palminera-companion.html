@@ -8,7 +8,6 @@
     :root {
       --bg-void: #07090f;
       --bg-panel: #0e1422;
-      --bg-card: #131c2e;
       --bg-inset: #090d16;
       --border-dim: #24324d;
       --accent-cyan: #22d3ee;
@@ -79,13 +78,6 @@
       font-size: 0.98rem;
       letter-spacing: 0.08em;
       color: #e0f2fe;
-      text-transform: uppercase;
-    }
-
-    h2 {
-      font-size: 0.92rem;
-      letter-spacing: 0.07em;
-      color: var(--accent-cyan);
       text-transform: uppercase;
     }
 
@@ -510,7 +502,6 @@
         <div class="muted" id="run-hud">Hits: 0 | Combo: 0 | Misses: 0 | Rewards: +0 XP, +0g</div>
       </div>
 
-      <!-- Note Speed (visual scroll) + Audio Rate (pitch/tempo) + Timing Offset -->
       <div class="tuning-strip">
         <span class="tuning-tag">Note Speed</span>
         <button type="button" class="speed-btn" data-speed="1">1X</button>
@@ -531,7 +522,6 @@
         <label class="loop-toggle"><input type="checkbox" id="loop-toggle" /> Loop</label>
       </div>
 
-      <!-- Separate osu! Folder / Song / Banner / Video / Diff Picker -->
       <div class="osu-drawer" id="osu-drawer">
         <div class="row">
           <div class="controls">
@@ -604,12 +594,11 @@
     const BASE_BPM = 150;
     const THIRTY_SEC_MS = 30000;
     const LOOP_TAIL_CUTOFF_MS = 850;
+    const HIT_WINDOW_MS = 140;
 
     let session = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
     let characters = [];
     let activeChar = null;
-
-    // Mode: "survival" (distinct survival stream + 30s shift + loop cutoff) or "osu" (regular beatmap play)
     let currentMode = "survival";
 
     const charSelect = document.getElementById("char-select");
@@ -671,7 +660,6 @@
     let customChartNotes = [];
     let customChartEndMs = 2000;
     let customChartTitle = "";
-    let customChartIndex = 0;
 
     let activeAudioFileObj = null;
     let activeAudioName = DEFAULT_AUDIO_FILE;
@@ -683,16 +671,15 @@
     let fallbackTimer = null;
     let loopDurationMs = THIRTY_SEC_MS;
 
-    // Audio-anchored timing state
+    // Locked audio-anchored clock
     let playStartAudioCtxSec = 0;
     let playStartChartMs = 0;
-    let pausedOrFallbackMs = 0;
+    let fallbackChartMs = 0;
     let usingAudioClock = false;
 
     let activeBannerUrl = null;
     let activeVideoUrl = null;
 
-    // --- Mode Switcher ---
     function setMode(nextMode) {
       if (running) return;
       currentMode = nextMode;
@@ -714,7 +701,6 @@
         audioBuffer = null;
         audioBufferKey = "";
       }
-
       updateActiveReadout();
     }
 
@@ -724,7 +710,6 @@
       if (currentMode === "osu") osuDrawer.classList.toggle("open");
     });
 
-    // --- Note Speed, Audio Rate & Offset ---
     function syncNoteSpeedButtons(val) {
       const num = Number(val);
       speedButtons.forEach((btn) => {
@@ -763,18 +748,40 @@
       return Number.isFinite(v) ? v : 0;
     }
 
-    rateInput.addEventListener("change", () => {
-      if (running && playSource && audioCtx) {
-        const rate = getActiveRate();
+    function getActiveRate() {
+      const baseRate = getBaseAudioRate();
+      if (currentMode === "survival") {
+        const loopBoost = (loopCount - 1) * 0.08;
+        const thirtyBoost = passedThirtySec ? 0.14 : 0;
+        return Math.min(2.0, Number((baseRate + loopBoost + thirtyBoost).toFixed(2)));
+      }
+      return baseRate;
+    }
+
+    function applyLiveRateChange(nextRate) {
+      // Re-anchor current chart position before changing rate so clock never jumps
+      const currentMs = readCurrentChartMs(0);
+      playStartChartMs = currentMs;
+      fallbackChartMs = currentMs;
+      if (audioCtx && usingAudioClock) {
+        playStartAudioCtxSec = audioCtx.currentTime;
+      }
+      activeRate = nextRate;
+      if (playSource && audioCtx) {
         try {
-          playSource.playbackRate.setValueAtTime(rate, audioCtx.currentTime);
+          playSource.playbackRate.setValueAtTime(nextRate, audioCtx.currentTime);
         } catch (_) {
-          playSource.playbackRate.value = rate;
+          playSource.playbackRate.value = nextRate;
         }
+      }
+    }
+
+    rateInput.addEventListener("change", () => {
+      if (running && currentMode === "osu") {
+        applyLiveRateChange(getActiveRate());
       }
     });
 
-    // --- .osu Parser ---
     function xToLane4K(x) {
       if (x < 128) return 0;
       if (x < 256) return 1;
@@ -803,22 +810,10 @@
           continue;
         }
 
-        if (/^Title\s*:/i.test(line)) {
-          title = line.replace(/^Title\s*:\s*/i, "").trim();
-          continue;
-        }
-        if (/^Artist\s*:/i.test(line)) {
-          artist = line.replace(/^Artist\s*:\s*/i, "").trim();
-          continue;
-        }
-        if (/^Version\s*:/i.test(line)) {
-          version = line.replace(/^Version\s*:\s*/i, "").trim();
-          continue;
-        }
-        if (/^AudioFilename\s*:/i.test(line)) {
-          audioFilename = line.replace(/^AudioFilename\s*:\s*/i, "").trim();
-          continue;
-        }
+        if (/^Title\s*:/i.test(line)) { title = line.replace(/^Title\s*:\s*/i, "").trim(); continue; }
+        if (/^Artist\s*:/i.test(line)) { artist = line.replace(/^Artist\s*:\s*/i, "").trim(); continue; }
+        if (/^Version\s*:/i.test(line)) { version = line.replace(/^Version\s*:\s*/i, "").trim(); continue; }
+        if (/^AudioFilename\s*:/i.test(line)) { audioFilename = line.replace(/^AudioFilename\s*:\s*/i, "").trim(); continue; }
 
         if (section === "events") {
           const match = line.match(/"([^"]+)"/);
@@ -861,7 +856,7 @@
         const isChord = group.length >= 2;
         const relTimeMs = Math.max(0, groupStart - firstTimeMs);
         for (const item of group) {
-          notes.push({ baseHitTimeMs: relTimeMs, lane: item.lane, isChord });
+          notes.push({ baseHitTimeMs: relTimeMs, lane: item.lane, isChord, hit: false, missed: false });
         }
       }
 
@@ -892,9 +887,7 @@
       customChartNotes = parsed.notes;
       customChartEndMs = parsed.endMs;
       customChartTitle = parsed.label;
-      if (saveToStorage) {
-        localStorage.setItem(OSU_STORAGE_KEY, rawText);
-      }
+      if (saveToStorage) localStorage.setItem(OSU_STORAGE_KEY, rawText);
       osuStatus.textContent = `Loaded "${customChartTitle}" (${customChartNotes.length} notes).`;
       updateActiveReadout();
       return true;
@@ -918,7 +911,6 @@
       updateActiveReadout();
     });
 
-    // --- Folder / Song / Banner / Video Library ---
     async function collectFilesFromDirectoryHandle(dirHandle, prefix = "", out = []) {
       for await (const [name, entry] of dirHandle.entries()) {
         const relPath = prefix ? `${prefix}/${name}` : name;
@@ -1007,14 +999,8 @@
       previewBanner.removeAttribute("src");
       previewBanner.style.display = "none";
 
-      if (activeBannerUrl) {
-        URL.revokeObjectURL(activeBannerUrl);
-        activeBannerUrl = null;
-      }
-      if (activeVideoUrl) {
-        URL.revokeObjectURL(activeVideoUrl);
-        activeVideoUrl = null;
-      }
+      if (activeBannerUrl) { URL.revokeObjectURL(activeBannerUrl); activeBannerUrl = null; }
+      if (activeVideoUrl) { URL.revokeObjectURL(activeVideoUrl); activeVideoUrl = null; }
     }
 
     function updateActiveReadout() {
@@ -1159,7 +1145,6 @@
       await handleScannedEntries(entries);
     });
 
-    // --- Web Audio Engine + Audio-Anchored Clock ---
     async function ensureAudioReady() {
       if (!audioCtx) {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -1243,38 +1228,20 @@
       usingAudioClock = false;
     }
 
-    function getActiveRate() {
-      const baseRate = getBaseAudioRate();
-      if (currentMode === "survival") {
-        const loopBoost = (loopCount - 1) * 0.08;
-        const thirtyBoost = passedThirtySec ? 0.14 : 0;
-        return Math.min(2.0, Number((baseRate + loopBoost + thirtyBoost).toFixed(2)));
-      }
-      return baseRate;
-    }
-
-    function syncClockAnchor(newChartMs, rate) {
-      playStartChartMs = newChartMs;
-      pausedOrFallbackMs = newChartMs;
-      if (audioCtx && usingAudioClock) {
-        playStartAudioCtxSec = audioCtx.currentTime;
-      }
-      activeRate = rate;
-    }
-
     function readCurrentChartMs(deltaMs) {
       if (audioCtx && usingAudioClock && playSource) {
         const elapsedSec = Math.max(0, audioCtx.currentTime - playStartAudioCtxSec);
         return playStartChartMs + elapsedSec * 1000 * activeRate;
       }
-      pausedOrFallbackMs += deltaMs * activeRate;
-      return pausedOrFallbackMs;
+      fallbackChartMs += deltaMs * activeRate;
+      return fallbackChartMs;
     }
 
     function startFreshAudioSegment(onEndedCb) {
       stopGameplayAudio();
       activeRate = getActiveRate();
-      syncClockAnchor(0, activeRate);
+      playStartChartMs = 0;
+      fallbackChartMs = 0;
 
       if (audioCtx && audioBuffer) {
         const src = audioCtx.createBufferSource();
@@ -1301,7 +1268,6 @@
       }
     }
 
-    // --- Discord & palminera-api ---
     function renderDiscordIdentity() {
       if (!session?.discord_id) {
         avatarImg.style.display = "none";
@@ -1476,7 +1442,6 @@
       if (!running) syncCharacters();
     });
 
-    // --- 4K Gameplay Loop (Survival + osu! Modes) ---
     const LANES = ["KeyD", "KeyF", "KeyJ", "KeyK"];
     const LANE_LABELS = ["D", "F", "J", "K"];
     const canvas = document.getElementById("tiles-canvas");
@@ -1495,14 +1460,10 @@
     let chartClockMs = 0;
     let lastFrameMs = 0;
 
-    // Survival stream generator state
     let nextBeatMs = 0;
     let streamLane = 0;
     let streamDir = 1;
-
-    // osu! chart state
     let osuChartIndex = 0;
-
     let tiles = [];
     let flashLane = -1;
     let flashUntilMs = 0;
@@ -1525,6 +1486,12 @@
       const rewards = calcRewards(hitsCount, missesCount, maxCombo);
       hudEl.textContent =
         `Hits: ${hitsCount} | Combo: ${combo} | Misses: ${missesCount} | Rewards: +${rewards.xp} XP, +${rewards.gold}g`;
+    }
+
+    function formatDeltaMs(delta) {
+      const rounded = Math.round(delta);
+      if (rounded === 0) return "0ms (ON TIME)";
+      return rounded < 0 ? `${rounded}ms (EARLY)` : `+${rounded}ms (LATE)`;
     }
 
     function dismissEndOverlay() {
@@ -1620,31 +1587,38 @@
       flashUntilMs = nowPerfMs + 80;
 
       const judgedTimeMs = chartClockMs + getOffsetMs();
-      const hitWindowMs = 135;
 
       let candidate = null;
-      let bestDiff = Infinity;
+      let bestSignedDiff = Infinity;
+      let bestAbsDiff = Infinity;
+
       for (const t of tiles) {
         if (t.hit || t.missed || t.lane !== laneIdx) continue;
-        const diff = Math.abs(t.hitTimeMs - judgedTimeMs);
-        if (diff < bestDiff) {
-          bestDiff = diff;
+        const signedDiff = judgedTimeMs - t.hitTimeMs;
+        const absDiff = Math.abs(signedDiff);
+        if (absDiff < bestAbsDiff) {
+          bestAbsDiff = absDiff;
+          bestSignedDiff = signedDiff;
           candidate = t;
         }
       }
 
-      if (candidate && bestDiff <= hitWindowMs) {
+      if (candidate && bestAbsDiff <= HIT_WINDOW_MS) {
         candidate.hit = true;
         hitsCount += 1;
         combo += 1;
         if (combo > maxCombo) maxCombo = combo;
         updateHud();
+        summaryEl.textContent =
+          `Hit ${LANE_LABELS[laneIdx]} @ ${Math.round(candidate.hitTimeMs)}ms • Delta: ${formatDeltaMs(bestSignedDiff)} (Offset ${getOffsetMs()}ms)`;
       } else if (currentMode === "survival") {
-        finishRun(`Wrong key/timing on ${LANE_LABELS[laneIdx]}`, true);
+        finishRun(`Off-beat/wrong lane on ${LANE_LABELS[laneIdx]}`, true);
       } else {
         combo = 0;
         missesCount += 1;
         updateHud();
+        summaryEl.textContent =
+          `Miss on ${LANE_LABELS[laneIdx]} @ ${Math.round(judgedTimeMs)}ms • Offset ${getOffsetMs()}ms`;
       }
     }
 
@@ -1702,21 +1676,14 @@
       lastFrameMs = nowPerfMs;
 
       if (running) {
+        chartClockMs = readCurrentChartMs(deltaMs);
+
         if (!passedThirtySec && currentMode === "survival" && chartClockMs >= THIRTY_SEC_MS) {
           passedThirtySec = true;
-          const nextRate = getActiveRate();
-          syncClockAnchor(chartClockMs, nextRate);
-          if (playSource && audioCtx) {
-            try {
-              playSource.playbackRate.setValueAtTime(nextRate, audioCtx.currentTime);
-            } catch (_) {
-              playSource.playbackRate.value = nextRate;
-            }
-          }
+          applyLiveRateChange(getActiveRate());
           summaryEl.textContent = "30s reached — Survival audio rate & note pacing stepped up.";
         }
 
-        chartClockMs = readCurrentChartMs(deltaMs);
         const winMs = approachWindowMs();
 
         if (currentMode === "survival") {
@@ -1781,7 +1748,7 @@
         for (const t of tiles) {
           if (t.hit || t.missed) continue;
           const timeUntilHit = t.hitTimeMs - chartClockMs;
-          if (timeUntilHit < -145) {
+          if (timeUntilHit < -HIT_WINDOW_MS) {
             if (currentMode === "survival") {
               finishRun(`Missed tile in lane ${LANE_LABELS[t.lane]}`, true);
               break;
@@ -1790,6 +1757,7 @@
             combo = 0;
             missesCount += 1;
             updateHud();
+            summaryEl.textContent = `Missed note in ${LANE_LABELS[t.lane]} @ ${Math.round(t.hitTimeMs)}ms`;
             continue;
           }
           const progress = 1 - timeUntilHit / winMs;
@@ -1828,7 +1796,6 @@
         stopPreviewAudio();
         previewVideo.pause();
 
-        // Hard reset all run & chart state from zero
         loopCount = 1;
         passedThirtySec = false;
         hitsCount = 0;
