@@ -1,0 +1,1674 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Palminera — Quest 1: Chronicles of the Sword Prototype</title>
+  <style>
+    :root {
+      --bg: #0c0f16;
+      --panel: #141923;
+      --panel-2: #1b2230;
+      --border: #2c364b;
+      --text: #e8eef8;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --gold: #f59e0b;
+      --danger: #ef4444;
+      --magic: #c084fc;
+      --good: #22c55e;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: radial-gradient(circle at top, #172033 0%, var(--bg) 62%);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 14px;
+      gap: 12px;
+    }
+
+    .topbar {
+      width: 100%;
+      max-width: 1040px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .hud-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
+      font-size: 13px;
+    }
+
+    .stat-pill {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 5px 10px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .bar-wrap {
+      width: 82px;
+      height: 8px;
+      background: #090c12;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+
+    .bar-fill {
+      height: 100%;
+      transition: width 0.16s ease;
+    }
+
+    .hp-fill { background: linear-gradient(90deg, #dc2626, #f87171); }
+    .sta-fill { background: linear-gradient(90deg, #16a34a, #4ade80); }
+    .mana-fill { background: linear-gradient(90deg, #7e22ce, #c084fc); }
+
+    .main-grid {
+      width: 100%;
+      max-width: 1040px;
+      display: grid;
+      grid-template-columns: 1fr 290px;
+      gap: 12px;
+      align-items: start;
+    }
+
+    @media (max-width: 880px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+
+    .stage-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    canvas {
+      width: 100%;
+      height: auto;
+      display: block;
+      border-radius: 8px;
+      background: #0d121c;
+      border: 1px solid #252f42;
+    }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    button {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 7px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.08s ease, border-color 0.12s ease, background 0.12s ease;
+    }
+
+    button:hover:not(:disabled) {
+      border-color: var(--accent);
+      background: #232d40;
+    }
+
+    button:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    button:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    button.danger { border-color: rgba(239, 68, 68, 0.55); color: #fca5a5; }
+    button.magic { border-color: rgba(192, 132, 252, 0.55); color: #e9d5ff; }
+    button.gold { border-color: rgba(245, 158, 11, 0.6); color: #fde68a; }
+    button.good { border-color: rgba(34, 197, 94, 0.55); color: #bbf7d0; }
+
+    .typing-box {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      background: #0c1018;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+
+    .prompt-tag {
+      font-size: 12px;
+      color: var(--gold);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text);
+      font-size: 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    .sidebar {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .sidebar h3 {
+      margin: 0;
+      font-size: 13px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+
+    .log-box {
+      background: #0b0e15;
+      border: 1px solid #222b3d;
+      border-radius: 8px;
+      padding: 8px;
+      height: 290px;
+      overflow-y: auto;
+      font-size: 12px;
+      line-height: 1.45;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .log-entry { color: var(--muted); }
+    .log-entry.combat { color: #fde68a; }
+    .log-entry.danger { color: #fca5a5; }
+    .log-entry.magic { color: #e9d5ff; }
+    .log-entry.good { color: #86efac; }
+
+    .mini-note {
+      font-size: 11.5px;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+
+    kbd {
+      background: #232b3c;
+      border: 1px solid #394661;
+      border-radius: 4px;
+      padding: 1px 5px;
+      font-size: 11px;
+      color: #f8fafc;
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="hud-group">
+      <div class="stat-pill">
+        <strong>Quest 1</strong>
+        <span id="modeLabel" style="color:var(--gold)">MAP</span>
+      </div>
+      <div class="stat-pill">
+        <span>HP</span>
+        <span id="hpText">100/100</span>
+        <div class="bar-wrap"><div id="hpBar" class="bar-fill hp-fill" style="width:100%"></div></div>
+      </div>
+      <div class="stat-pill">
+        <span>STA</span>
+        <span id="staText">100/100</span>
+        <div class="bar-wrap"><div id="staBar" class="bar-fill sta-fill" style="width:100%"></div></div>
+      </div>
+      <div class="stat-pill">
+        <span>MANA</span>
+        <span id="manaText">100/100</span>
+        <div class="bar-wrap"><div id="manaBar" class="bar-fill mana-fill" style="width:100%"></div></div>
+      </div>
+    </div>
+    <div class="hud-group">
+      <div class="stat-pill">Cleared: <strong id="clearedText">0/11</strong></div>
+      <div class="stat-pill">Stunned: <strong id="stunText">No</strong></div>
+    </div>
+  </div>
+
+  <div class="main-grid">
+    <div class="stage-card">
+      <canvas id="gameCanvas" width="720" height="430"></canvas>
+
+      <div class="typing-box" id="combatTypingBar" style="display:none;">
+        <span class="prompt-tag" id="chantPromptLabel">CHANT / COMMAND:</span>
+        <input id="chantInput" type="text" placeholder="Type & press Enter (e.g. getsuga, boomerang, ignis, burst, parry, dodge)" autocomplete="off" />
+        <button id="sendChantBtn" class="magic">Cast / Act</button>
+      </div>
+
+      <div class="controls-row" id="mapControls">
+        <div class="btn-row" id="routeButtons"></div>
+        <div class="btn-row">
+          <button id="restBtn" class="gold">Rest (HP + STA, Ambush Risk)</button>
+          <button id="resetRunBtn" class="danger">Restart Quest</button>
+        </div>
+      </div>
+
+      <div class="controls-row" id="combatControls" style="display:none;">
+        <div class="btn-row">
+          <button id="slashBtn">Slash (6 STA)</button>
+          <button id="boomerangBtn">Boomerang (10 STA)</button>
+          <button id="magicBtn" class="magic">Rune Bolt (16 MANA)</button>
+          <button id="parryBtn" class="good">Parry (9 STA)</button>
+          <button id="dodgeBtn">Dodge (8 STA)</button>
+          <button id="burstBtn" class="gold">5s Burst (25 MANA)</button>
+        </div>
+        <button id="fleeBtn" class="danger">Retreat to Map</button>
+      </div>
+    </div>
+
+    <aside class="sidebar">
+      <h3>Chronicles &amp; Combat Log</h3>
+      <div id="logBox" class="log-box"></div>
+      <div class="mini-note">
+        <strong>Rules Active:</strong><br/>
+        • <strong>Map:</strong> 4 Top + 4 Bottom + 3 Mid = <strong>11 encounters</strong>, with intersections &amp; optional full clear.<br/>
+        • <strong>No in-combat healing:</strong> Healing happens <strong>only on Rest</strong> (with Darkest Dungeon ambush roll).<br/>
+        • <strong>Stamina &amp; Mana:</strong> Stamina tightens until Rest; low STA or low MANA raises stun chance on hit.<br/>
+        • <strong>Keys:</strong> <kbd>1</kbd>-<kbd>3</kbd> pick route on map; <kbd>Q</kbd> Slash, <kbd>E</kbd> Boomerang, <kbd>R</kbd> Rune Bolt, <kbd>F</kbd> Parry, <kbd>D</kbd> Dodge, <kbd>B</kbd> 5s Burst.
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const ui = {
+      modeLabel: document.getElementById("modeLabel"),
+      hpText: document.getElementById("hpText"),
+      staText: document.getElementById("staText"),
+      manaText: document.getElementById("manaText"),
+      hpBar: document.getElementById("hpBar"),
+      staBar: document.getElementById("staBar"),
+      manaBar: document.getElementById("manaBar"),
+      clearedText: document.getElementById("clearedText"),
+      stunText: document.getElementById("stunText"),
+      routeButtons: document.getElementById("routeButtons"),
+      restBtn: document.getElementById("restBtn"),
+      resetRunBtn: document.getElementById("resetRunBtn"),
+      mapControls: document.getElementById("mapControls"),
+      combatControls: document.getElementById("combatControls"),
+      combatTypingBar: document.getElementById("combatTypingBar"),
+      chantInput: document.getElementById("chantInput"),
+      sendChantBtn: document.getElementById("sendChantBtn"),
+      slashBtn: document.getElementById("slashBtn"),
+      boomerangBtn: document.getElementById("boomerangBtn"),
+      magicBtn: document.getElementById("magicBtn"),
+      parryBtn: document.getElementById("parryBtn"),
+      dodgeBtn: document.getElementById("dodgeBtn"),
+      burstBtn: document.getElementById("burstBtn"),
+      fleeBtn: document.getElementById("fleeBtn"),
+      logBox: document.getElementById("logBox")
+    };
+
+    // 11 Encounters total: 4 Top + 4 Bottom + 3 Mid
+    // Includes intersections (converging links) + scripted obstacles + optional full clear
+    const NODES = {
+      start: {
+        id: "start",
+        label: "Camp Gate",
+        lane: "start",
+        x: 78,
+        y: 215,
+        kind: "camp",
+        next: ["top1", "mid1", "bot1"]
+      },
+
+      // TOP LANE (4 encounters — high HP/STA attrition & scripted gate)
+      top1: {
+        id: "top1",
+        label: "T1: Easy Orc",
+        lane: "top",
+        x: 195,
+        y: 88,
+        kind: "enemy",
+        archetype: "easy_orc",
+        next: ["top2", "mid2"] // convergence link into Mid-2
+      },
+      top2: {
+        id: "top2",
+        label: "T2: Iron Gate",
+        lane: "top",
+        x: 325,
+        y: 82,
+        kind: "obstacle",
+        obstacleDesc: "Heavy Iron Barricade (requires 14 STA or 18 MANA to force open)",
+        next: ["top3"]
+      },
+      top3: {
+        id: "top3",
+        label: "T3: Bruiser",
+        lane: "top",
+        x: 455,
+        y: 88,
+        kind: "enemy",
+        archetype: "combo_bruiser",
+        next: ["top4", "mid3"] // convergence link into Mid-3
+      },
+      top4: {
+        id: "top4",
+        label: "T4: Tower Guard",
+        lane: "top",
+        x: 575,
+        y: 112,
+        kind: "enemy",
+        archetype: "shield_guard",
+        next: ["boss"]
+      },
+
+      // MID LANE (3 encounters — short, brutal straight push)
+      mid1: {
+        id: "mid1",
+        label: "M1: Hex Raider",
+        lane: "mid",
+        x: 245,
+        y: 215,
+        kind: "enemy",
+        archetype: "mana_hexer",
+        next: ["mid2", "bot2"]
+      },
+      mid2: {
+        id: "mid2",
+        label: "M2: Feint Blade",
+        lane: "mid",
+        x: 410,
+        y: 215,
+        kind: "enemy",
+        archetype: "feint_striker",
+        next: ["mid3", "top3"]
+      },
+      mid3: {
+        id: "mid3",
+        label: "M3: Rift Warden",
+        lane: "mid",
+        x: 550,
+        y: 215,
+        kind: "enemy",
+        archetype: "boomerang_ranger",
+        next: ["boss"]
+      },
+
+      // BOTTOM LANE (4 encounters — randomized / spell-friendly route)
+      bot1: {
+        id: "bot1",
+        label: "B1: Ward Seal",
+        lane: "bot",
+        x: 195,
+        y: 342,
+        kind: "obstacle",
+        obstacleDesc: "Runic Ward Seal (requires 15 MANA or 12 STA to shatter)",
+        next: ["bot2", "mid1"]
+      },
+      bot2: {
+        id: "bot2",
+        label: "B2: Mystic Pick",
+        lane: "bot",
+        x: 325,
+        y: 348,
+        kind: "enemy",
+        archetype: "random_bot",
+        next: ["bot3", "mid2"]
+      },
+      bot3: {
+        id: "bot3",
+        label: "B3: Aegis Scout",
+        lane: "bot",
+        x: 455,
+        y: 342,
+        kind: "enemy",
+        archetype: "shield_guard",
+        next: ["bot4"]
+      },
+      bot4: {
+        id: "bot4",
+        label: "B4: Wild Pick",
+        lane: "bot",
+        x: 575,
+        y: 318,
+        kind: "enemy",
+        archetype: "random_bot",
+        next: ["boss"]
+      },
+
+      // BOSS (Orc Mage — ramped HP & damage)
+      boss: {
+        id: "boss",
+        label: "BOSS: Orc Mage",
+        lane: "boss",
+        x: 658,
+        y: 215,
+        kind: "enemy",
+        archetype: "orc_mage_boss",
+        next: []
+      }
+    };
+
+    const ENEMY_TEMPLATES = {
+      easy_orc: {
+        name: "Scripted Novice Orc",
+        isBoss: false,
+        maxHp: 75,
+        hp: 75,
+        hasShield: false,
+        shieldHp: 0,
+        attackInterval: 2.35,
+        skills: [
+          { kind: "high", label: "Heavy Club Overhead", dmg: 11, staDrain: 10, manaDrain: 0, delay: 0.95 },
+          { kind: "mid", label: "Gut Bash", dmg: 10, staDrain: 9, manaDrain: 0, delay: 0.9 }
+        ]
+      },
+      shield_guard: {
+        name: "Iron-Buckler Orc",
+        isBoss: false,
+        maxHp: 105,
+        hp: 105,
+        hasShield: true,
+        shieldHp: 55,
+        attackInterval: 2.1,
+        skills: [
+          { kind: "mid", label: "Shield Slam", dmg: 14, staDrain: 12, manaDrain: 0, delay: 0.8 },
+          { kind: "high", label: "Cleaver Chop", dmg: 16, staDrain: 14, manaDrain: 0, delay: 0.85 }
+        ]
+      },
+      boomerang_ranger: {
+        name: "Rift Boomerang Thrower",
+        isBoss: false,
+        maxHp: 95,
+        hp: 95,
+        hasShield: false,
+        shieldHp: 0,
+        attackInterval: 1.95,
+        skills: [
+          { kind: "boomerang", label: "Spinning Boomerang", dmg: 15, staDrain: 11, manaDrain: 0, delay: 0.78 },
+          { kind: "high", label: "Snap Slash", dmg: 14, staDrain: 12, manaDrain: 0, delay: 0.72 }
+        ]
+      },
+      combo_bruiser: {
+        name: "High/Mid Crusher",
+        isBoss: false,
+        maxHp: 125,
+        hp: 125,
+        hasShield: false,
+        shieldHp: 0,
+        attackInterval: 1.75,
+        skills: [
+          { kind: "high", label: "High Maul", dmg: 17, staDrain: 16, manaDrain: 0, delay: 0.7 },
+          { kind: "mid", label: "Mid Sweep", dmg: 16, staDrain: 15, manaDrain: 0, delay: 0.68 }
+        ]
+      },
+      mana_hexer: {
+        name: "Spirit-Drain Hexer",
+        isBoss: false,
+        maxHp: 92,
+        hp: 92,
+        hasShield: false,
+        shieldHp: 0,
+        attackInterval: 1.9,
+        skills: [
+          { kind: "mana_bolt", label: "Mana-Siphon Bolt", dmg: 13, staDrain: 8, manaDrain: 24, delay: 0.75 },
+          { kind: "mid", label: "Hex Staff Jab", dmg: 14, staDrain: 11, manaDrain: 10, delay: 0.75 }
+        ]
+      },
+      feint_striker: {
+        name: "Feint Duelist",
+        isBoss: false,
+        maxHp: 110,
+        hp: 110,
+        hasShield: false,
+        shieldHp: 0,
+        attackInterval: 1.85,
+        skills: [
+          { kind: "feint_high", label: "Delayed Feint Cut", dmg: 19, staDrain: 15, manaDrain: 0, delay: 1.15 },
+          { kind: "mid", label: "Quick Thrust", dmg: 15, staDrain: 12, manaDrain: 0, delay: 0.62 }
+        ]
+      },
+      orc_mage_boss: {
+        name: "Grommash-Hex, Orc Mage Lord",
+        isBoss: true,
+        maxHp: 310,
+        hp: 310,
+        hasShield: true,
+        shieldHp: 85,
+        attackInterval: 1.55,
+        skills: [
+          { kind: "arcane_wave", label: "Orcish Cataclysm Wave", dmg: 28, staDrain: 18, manaDrain: 16, delay: 0.72 },
+          { kind: "boomerang", label: "Runed Crescent Boomerang", dmg: 25, staDrain: 16, manaDrain: 12, delay: 0.7 },
+          { kind: "high", label: "War-Staff Crush", dmg: 30, staDrain: 20, manaDrain: 0, delay: 0.75 },
+          { kind: "mana_bolt", label: "Abyssal Mana Rend", dmg: 22, staDrain: 12, manaDrain: 30, delay: 0.68 }
+        ]
+      }
+    };
+
+    const BOT_RANDOM_POOL = ["shield_guard", "boomerang_ranger", "mana_hexer", "feint_striker"];
+
+    const state = {
+      screen: "map", // "map" | "combat" | "victory" | "defeat"
+      currentNodeId: "start",
+      clearedNodes: new Set(),
+      resolvedObstacles: new Set(),
+      shrinkSteps: 0,
+      player: {
+        hp: 100,
+        maxHp: 100,
+        stamina: 100,
+        maxStamina: 100,
+        mana: 100,
+        maxMana: 100,
+        stunTimer: 0,
+        burstTimer: 0,
+        dodgeTimer: 0,
+        parryTimer: 0,
+        animState: "idle", // idle | slash | boomerang | magic | parry | dodge | burst | hit | ko
+        animTimer: 0,
+        x: 165,
+        y: 325
+      },
+      enemy: null,
+      activeNodeId: null,
+      projectiles: [],
+      sparks: [],
+      shakeTimer: 0,
+      time: 0
+    };
+
+    function logMsg(text, cls = "") {
+      const div = document.createElement("div");
+      div.className = `log-entry ${cls}`.trim();
+      div.textContent = text;
+      ui.logBox.appendChild(div);
+      ui.logBox.scrollTop = ui.logBox.scrollHeight;
+    }
+
+    function addSpark(x, y, color, count = 10) {
+      for (let i = 0; i < count; i++) {
+        const ang = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+        const spd = 60 + Math.random() * 140;
+        state.sparks.push({
+          x,
+          y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 30,
+          life: 0.28 + Math.random() * 0.2,
+          maxLife: 0.48,
+          color
+        });
+      }
+    }
+
+    function getEffectiveMaxStamina() {
+      return Math.max(35, state.player.maxStamina - state.shrinkSteps * 8);
+    }
+
+    function clampResources() {
+      const p = state.player;
+      p.hp = Math.max(0, Math.min(p.maxHp, p.hp));
+      const effMaxSta = getEffectiveMaxStamina();
+      p.stamina = Math.max(0, Math.min(effMaxSta, p.stamina));
+      p.mana = Math.max(0, Math.min(p.maxMana, p.mana));
+    }
+
+    function applyShrinkOnProgress() {
+      state.shrinkSteps += 1;
+      clampResources();
+      logMsg(
+        `Dungeon fatigue sets in: usable max stamina shrinks to ${getEffectiveMaxStamina()}/${state.player.maxStamina}.`,
+        "combat"
+      );
+    }
+
+    function setPlayerAnim(name, duration) {
+      state.player.animState = name;
+      state.player.animTimer = duration;
+    }
+
+    function setEnemyAnim(name, duration) {
+      if (!state.enemy) return;
+      state.enemy.animState = name;
+      state.enemy.animTimer = duration;
+    }
+
+    function updateHud() {
+      const p = state.player;
+      const effStaCap = getEffectiveMaxStamina();
+      ui.hpText.textContent = `${Math.ceil(p.hp)}/${p.maxHp}`;
+      ui.staText.textContent = `${Math.ceil(p.stamina)}/${effStaCap}`;
+      ui.manaText.textContent = `${Math.ceil(p.mana)}/${p.maxMana}`;
+
+      ui.hpBar.style.width = `${Math.max(0, (p.hp / p.maxHp) * 100)}%`;
+      ui.staBar.style.width = `${Math.max(0, (p.stamina / effStaCap) * 100)}%`;
+      ui.manaBar.style.width = `${Math.max(0, (p.mana / p.maxMana) * 100)}%`;
+
+      const totalEncounters = Object.values(NODES).filter((n) => n.kind === "enemy").length; // 11
+      ui.clearedText.textContent = `${state.clearedNodes.size}/${totalEncounters}`;
+      ui.stunText.textContent = p.stunTimer > 0 ? `${p.stunTimer.toFixed(1)}s` : "No";
+      ui.stunText.style.color = p.stunTimer > 0 ? "#ef4444" : "#86efac";
+
+      if (state.screen === "map") {
+        ui.modeLabel.textContent = "CHRONICLES MAP";
+        ui.modeLabel.style.color = "#38bdf8";
+        ui.mapControls.style.display = "flex";
+        ui.combatControls.style.display = "none";
+        ui.combatTypingBar.style.display = "none";
+        renderMapChoices();
+      } else if (state.screen === "combat") {
+        ui.modeLabel.textContent = state.enemy?.isBoss ? "BOSS: ORC MAGE" : "COMBAT";
+        ui.modeLabel.style.color = state.enemy?.isBoss ? "#f59e0b" : "#fca5a5";
+        ui.mapControls.style.display = "none";
+        ui.combatControls.style.display = "flex";
+        ui.combatTypingBar.style.display = "flex";
+      } else {
+        ui.modeLabel.textContent = state.screen.toUpperCase();
+        ui.combatControls.style.display = "none";
+        ui.combatTypingBar.style.display = "none";
+      }
+    }
+
+    function getAvailableNextNodes() {
+      const current = NODES[state.currentNodeId];
+      if (!current) return [];
+      return current.next.map((id) => NODES[id]).filter(Boolean);
+    }
+
+    function renderMapChoices() {
+      ui.routeButtons.innerHTML = "";
+      const nextList = getAvailableNextNodes();
+      nextList.forEach((node, idx) => {
+        const btn = document.createElement("button");
+        const doneMark = state.clearedNodes.has(node.id) ? " ✓" : "";
+        btn.textContent = `[${idx + 1}] ${node.label}${doneMark}`;
+        btn.onclick = () => selectNode(node.id);
+        ui.routeButtons.appendChild(btn);
+      });
+    }
+
+    function selectNode(nodeId) {
+      if (state.screen !== "map") return;
+      const nextList = getAvailableNextNodes();
+      if (!nextList.some((n) => n.id === nodeId)) return;
+
+      state.currentNodeId = nodeId;
+      const node = NODES[nodeId];
+      applyShrinkOnProgress();
+
+      if (node.kind === "obstacle") {
+        if (state.resolvedObstacles.has(node.id)) {
+          logMsg(`Passed already-cleared ${node.label}.`, "good");
+          updateHud();
+          return;
+        }
+        resolveObstacle(node);
+        return;
+      }
+
+      if (node.kind === "enemy") {
+        startEncounter(node);
+      }
+    }
+
+    function resolveObstacle(node) {
+      const p = state.player;
+      if (p.stamina >= 14) {
+        p.stamina -= 14;
+        state.resolvedObstacles.add(node.id);
+        logMsg(`Forced through ${node.label} (-14 STA).`, "good");
+      } else if (p.mana >= 18) {
+        p.mana -= 18;
+        state.resolvedObstacles.add(node.id);
+        logMsg(`Blasted open ${node.label} with arcana (-18 MANA).`, "magic");
+      } else {
+        p.hp -= 12;
+        state.resolvedObstacles.add(node.id);
+        logMsg(`Struggled past ${node.label} low on resources (-12 HP).`, "danger");
+        if (p.hp <= 0) {
+          state.screen = "defeat";
+        }
+      }
+      clampResources();
+      updateHud();
+    }
+
+    function restAtCamp() {
+      if (state.screen !== "map") return;
+      const p = state.player;
+      // Rest is the ONLY place healing happens
+      state.shrinkSteps = Math.max(0, state.shrinkSteps - 2);
+      const effStaCap = getEffectiveMaxStamina();
+      p.hp = Math.min(p.maxHp, p.hp + 55);
+      p.mana = Math.min(p.maxMana, p.mana + 45);
+      p.stamina = effStaCap;
+      clampResources();
+      logMsg(`Resting by the fire: restored +55 HP, +45 MANA, and reset stamina (${effStaCap}).`, "good");
+
+      // Darkest Dungeon style ambush roll on Rest (32% chance)
+      if (Math.random() < 0.32) {
+        logMsg("AMBUSH IN THE DARK! Enemies jump your camp while resting!", "danger");
+        const ambushArchetype = state.currentNodeId.startsWith("mid") || state.currentNodeId.includes("3") || state.currentNodeId.includes("4")
+          ? "feint_striker"
+          : "easy_orc";
+        startEncounter({ id: `${state.currentNodeId}_ambush`, label: "Camp Ambush", archetype: ambushArchetype, isAmbush: true });
+        return;
+      }
+
+      updateHud();
+    }
+
+    function startEncounter(node) {
+      let archKey = node.archetype;
+      if (archKey === "random_bot") {
+        archKey = BOT_RANDOM_POOL[Math.floor(Math.random() * BOT_RANDOM_POOL.length)];
+      }
+      const tpl = ENEMY_TEMPLATES[archKey] || ENEMY_TEMPLATES.easy_orc;
+
+      state.screen = "combat";
+      state.activeNodeId = node.id;
+      state.projectiles = [];
+      state.sparks = [];
+      state.player.stunTimer = 0;
+      state.player.dodgeTimer = 0;
+      state.player.parryTimer = 0;
+
+      state.enemy = {
+        ...tpl,
+        hp: tpl.maxHp,
+        shieldHp: tpl.shieldHp,
+        x: 545,
+        y: 325,
+        attackCooldown: 1.15,
+        pendingSkill: null,
+        windupTimer: 0,
+        feintTriggered: false,
+        animState: "idle",
+        animTimer: 0
+      };
+
+      logMsg(
+        `Encounter: ${state.enemy.name} (HP ${state.enemy.hp}${state.enemy.hasShield ? `, Shield ${state.enemy.shieldHp}` : ""}).`,
+        state.enemy.isBoss ? "danger" : "combat"
+      );
+      updateHud();
+      setTimeout(() => ui.chantInput.focus(), 30);
+    }
+
+    function computeStunChanceOnHit() {
+      const p = state.player;
+      const effMaxSta = Math.max(1, getEffectiveMaxStamina());
+      const staRatio = p.stamina / effMaxSta;
+      const manaRatio = p.mana / Math.max(1, p.maxMana);
+
+      // Base 8% stun chance; spikes sharply when stamina or mana is low
+      const lowStaBonus = (1 - staRatio) * 45;
+      const lowManaBonus = (1 - manaRatio) * 30;
+      return Math.min(88, Math.round(8 + lowStaBonus + lowManaBonus));
+    }
+
+    function damagePlayer(rawDmg, staDrain, manaDrain, sourceLabel) {
+      const p = state.player;
+      if (p.burstTimer > 0) {
+        logMsg(`5s BURST INVULNERABLE: ignored ${sourceLabel}!`, "combat");
+        addSpark(p.x + 15, p.y - 45, "#f59e0b", 8);
+        return;
+      }
+
+      if (p.dodgeTimer > 0) {
+        logMsg(`Dodged ${sourceLabel} cleanly!`, "good");
+        addSpark(p.x, p.y - 30, "#38bdf8", 8);
+        return;
+      }
+
+      if (p.parryTimer > 0) {
+        // Parrying drains stamina (high/mid & rapid parries punish stamina)
+        const parryCost = 10 + Math.round(staDrain * 0.35);
+        p.stamina = Math.max(0, p.stamina - parryCost);
+        p.parryTimer = 0;
+        setPlayerAnim("parry", 0.28);
+        addSpark(p.x + 34, p.y - 46, "#38bdf8", 14);
+        state.shakeTimer = 0.08;
+
+        if (state.enemy) {
+          state.enemy.attackCooldown = Math.min(2.6, state.enemy.attackCooldown + 0.55);
+          state.enemy.hp = Math.max(0, state.enemy.hp - 8);
+          logMsg(`PARRIED ${sourceLabel}! (-${parryCost} STA, enemy recoils for 8 dmg).`, "good");
+          checkEnemyDefeated();
+        }
+        clampResources();
+        updateHud();
+        return;
+      }
+
+      // Direct hit on player
+      p.hp -= rawDmg;
+      p.stamina = Math.max(0, p.stamina - Math.round(staDrain * 0.6));
+      if (manaDrain > 0) {
+        p.mana = Math.max(0, p.mana - manaDrain);
+      }
+      setPlayerAnim("hit", 0.25);
+      state.shakeTimer = 0.14;
+      addSpark(p.x, p.y - 45, "#ef4444", 12);
+
+      const stunChance = computeStunChanceOnHit();
+      const gotStunned = Math.random() * 100 < stunChance;
+      if (gotStunned) {
+        p.stunTimer = state.enemy?.isBoss ? 1.15 : 0.85;
+        logMsg(
+          `Hit by ${sourceLabel} for ${rawDmg} HP — STUNNED! (${stunChance}% stun roll from low STA/MANA).`,
+          "danger"
+        );
+      } else {
+        logMsg(`Hit by ${sourceLabel} for ${rawDmg} HP (${stunChance}% stun risk).`, "danger");
+      }
+
+      clampResources();
+      if (p.hp <= 0) {
+        state.screen = "defeat";
+        logMsg("You fell in battle. Rest smart and watch your stamina & mana!", "danger");
+      }
+      updateHud();
+    }
+
+    function applyPhysicalDamageToEnemy(dmg, label) {
+      const e = state.enemy;
+      if (!e) return;
+
+      if (e.hasShield && e.shieldHp > 0) {
+        const absorbed = Math.min(e.shieldHp, dmg);
+        e.shieldHp -= absorbed;
+        const leftover = Math.max(0, dmg - absorbed);
+        e.hp = Math.max(0, e.hp - leftover);
+        addSpark(e.x - 28, e.y - 45, "#94a3b8", 10);
+        logMsg(
+          `${label} hit shield: absorbed ${absorbed} shield${leftover > 0 ? `, dealt ${leftover} HP` : " (blocked)"}.`,
+          "combat"
+        );
+        if (e.shieldHp === 0) {
+          logMsg(`${e.name}'s shield shattered!`, "good");
+        }
+      } else {
+        e.hp = Math.max(0, e.hp - dmg);
+        addSpark(e.x - 10, e.y - 45, "#f8fafc", 10);
+        logMsg(`${label} hit ${e.name} for ${dmg} HP.`, "combat");
+      }
+
+      setEnemyAnim("hit", 0.2);
+      checkEnemyDefeated();
+      updateHud();
+    }
+
+    function applyMagicDamageToEnemy(dmg, label) {
+      const e = state.enemy;
+      if (!e) return;
+      // Magic / chants bypass shields completely
+      e.hp = Math.max(0, e.hp - dmg);
+      setEnemyAnim("hit", 0.22);
+      addSpark(e.x - 10, e.y - 45, "#c084fc", 14);
+      logMsg(`${label} (MAGIC) bypassed shield and dealt ${dmg} HP to ${e.name}!`, "magic");
+      checkEnemyDefeated();
+      updateHud();
+    }
+
+    function checkEnemyDefeated() {
+      const e = state.enemy;
+      if (!e || e.hp > 0) return;
+
+      logMsg(`${e.name} defeated!`, "good");
+      state.projectiles = [];
+      state.enemy = null;
+
+      if (state.activeNodeId && NODES[state.activeNodeId]) {
+        state.clearedNodes.add(state.activeNodeId);
+      }
+
+      if (e.isBoss) {
+        state.screen = "victory";
+        logMsg("QUEST 1 CLEARED! Grommash-Hex, Orc Mage Lord has fallen.", "good");
+      } else {
+        state.screen = "map";
+      }
+      updateHud();
+    }
+
+    function canAct() {
+      if (state.screen !== "combat" || !state.enemy) return false;
+      if (state.player.stunTimer > 0) {
+        logMsg("You are stunned and cannot act right now!", "danger");
+        return false;
+      }
+      return true;
+    }
+
+    function actionSlash() {
+      if (!canAct()) return;
+      const p = state.player;
+      if (p.stamina < 6) {
+        logMsg("Not enough stamina for Slash (needs 6 STA).", "danger");
+        return;
+      }
+      p.stamina -= 6;
+      setPlayerAnim("slash", 0.26);
+      // Flying Getsuga-style wave projectile
+      state.projectiles.push({
+        from: "player",
+        type: "wave",
+        x: p.x + 36,
+        y: p.y - 44,
+        vx: 430,
+        dmg: 18,
+        isMagic: false,
+        color: "#38bdf8"
+      });
+      clampResources();
+      updateHud();
+    }
+
+    function actionBoomerang() {
+      if (!canAct()) return;
+      const p = state.player;
+      if (p.stamina < 10) {
+        logMsg("Not enough stamina for Boomerang Slash (needs 10 STA).", "danger");
+        return;
+      }
+      p.stamina -= 10;
+      setPlayerAnim("boomerang", 0.32);
+      // Flying boomerang slash travels out and curves back
+      state.projectiles.push({
+        from: "player",
+        type: "boomerang",
+        x: p.x + 36,
+        y: p.y - 46,
+        vx: 360,
+        phase: "out",
+        maxX: state.enemy.x + 30,
+        dmg: 14,
+        hitEnemyCount: 0,
+        isMagic: false,
+        color: "#f59e0b"
+      });
+      clampResources();
+      updateHud();
+    }
+
+    function actionMagic() {
+      if (!canAct()) return;
+      const p = state.player;
+      if (p.mana < 16) {
+        logMsg("Not enough mana for Rune Bolt (needs 16 MANA).", "danger");
+        return;
+      }
+      p.mana -= 16;
+      setPlayerAnim("magic", 0.34);
+      state.projectiles.push({
+        from: "player",
+        type: "magic_orb",
+        x: p.x + 38,
+        y: p.y - 50,
+        vx: 460,
+        dmg: 26,
+        isMagic: true,
+        color: "#c084fc"
+      });
+      clampResources();
+      updateHud();
+    }
+
+    function actionParry() {
+      if (!canAct()) return;
+      const p = state.player;
+      if (p.stamina < 9) {
+        logMsg("Not enough stamina to raise Parry (needs 9 STA).", "danger");
+        return;
+      }
+      p.stamina -= 9;
+      p.parryTimer = 0.52;
+      setPlayerAnim("parry", 0.52);
+      logMsg("Parry stance raised (-9 STA).", "combat");
+      clampResources();
+      updateHud();
+    }
+
+    function actionDodge() {
+      if (!canAct()) return;
+      const p = state.player;
+      if (p.stamina < 8) {
+        logMsg("Not enough stamina to Dodge (needs 8 STA).", "danger");
+        return;
+      }
+      p.stamina -= 8;
+      p.dodgeTimer = 0.44;
+      setPlayerAnim("dodge", 0.44);
+      logMsg("Quick dodge (-8 STA).", "combat");
+      clampResources();
+      updateHud();
+    }
+
+    function actionBurst() {
+      if (!canAct()) return;
+      const p = state.player;
+      if (p.mana < 25) {
+        logMsg("Not enough mana for 5s Burst (needs 25 MANA).", "danger");
+        return;
+      }
+      p.mana -= 25;
+      p.burstTimer = 5.0; // Full 5 seconds of invulnerability
+      setPlayerAnim("burst", 0.65);
+      addSpark(p.x, p.y - 45, "#f59e0b", 18);
+      logMsg("MUSOU BURST ACTIVE: 5.0s invulnerability—all hits & projectiles ignored!", "combat");
+      clampResources();
+      updateHud();
+    }
+
+    function handleChantSubmit() {
+      const raw = ui.chantInput.value.trim().toLowerCase();
+      ui.chantInput.value = "";
+      if (!raw) return;
+
+      if (raw.includes("burst") || raw.includes("musou")) {
+        actionBurst();
+      } else if (raw.includes("boom") || raw.includes("arc")) {
+        actionBoomerang();
+      } else if (raw.includes("parry") || raw.includes("guard")) {
+        actionParry();
+      } else if (raw.includes("dodge") || raw.includes("evade")) {
+        actionDodge();
+      } else if (raw.includes("ignis") || raw.includes("bolt") || raw.includes("magic") || raw.includes("rune")) {
+        actionMagic();
+      } else {
+        // Default typed chant/strike fires a flying slash wave
+        actionSlash();
+      }
+    }
+
+    function updateEnemyAI(dt) {
+      const e = state.enemy;
+      if (!e || state.screen !== "combat") return;
+
+      if (e.animTimer > 0) {
+        e.animTimer -= dt;
+        if (e.animTimer <= 0) e.animState = "idle";
+      }
+
+      if (e.pendingSkill) {
+        e.windupTimer -= dt;
+        // Feint striker briefly pauses/fakes before unleashing
+        if (e.pendingSkill.kind === "feint_high" && !e.feintTriggered && e.windupTimer < e.pendingSkill.delay * 0.45) {
+          e.feintTriggered = true;
+          e.windupTimer += 0.35;
+        }
+        if (e.windupTimer <= 0) {
+          const sk = e.pendingSkill;
+          e.pendingSkill = null;
+          e.attackCooldown = e.attackInterval;
+          setEnemyAnim("attack", 0.3);
+
+          if (sk.kind === "boomerang" || sk.kind === "arcane_wave" || sk.kind === "mana_bolt") {
+            state.projectiles.push({
+              from: "enemy",
+              type: sk.kind,
+              x: e.x - 36,
+              y: e.y - 46,
+              vx: sk.kind === "boomerang" ? -310 : -370,
+              phase: sk.kind === "boomerang" ? "out" : "straight",
+              minX: state.player.x - 20,
+              dmg: sk.dmg,
+              staDrain: sk.staDrain,
+              manaDrain: sk.manaDrain,
+              label: sk.label,
+              color: sk.kind === "boomerang" ? "#fb923c" : "#c084fc"
+            });
+          } else {
+            damagePlayer(sk.dmg, sk.staDrain, sk.manaDrain, sk.label);
+          }
+        }
+        return;
+      }
+
+      e.attackCooldown -= dt;
+      if (e.attackCooldown <= 0) {
+        const chosen = e.skills[Math.floor(Math.random() * e.skills.length)];
+        e.pendingSkill = chosen;
+        e.windupTimer = chosen.delay;
+        e.feintTriggered = false;
+        logMsg(`${e.name} telegraphs [${chosen.label}]...`, e.isBoss ? "danger" : "combat");
+      }
+    }
+
+    function updateProjectilesAndEffects(dt) {
+      const p = state.player;
+      const e = state.enemy;
+
+      for (let i = state.projectiles.length - 1; i >= 0; i--) {
+        const pr = state.projectiles[i];
+        if (pr.from === "player") {
+          if (pr.type === "boomerang") {
+            if (pr.phase === "out") {
+              pr.x += pr.vx * dt;
+              if (e && pr.x >= pr.maxX) {
+                pr.phase = "return";
+                pr.vx = -Math.abs(pr.vx);
+              }
+            } else {
+              pr.x += pr.vx * dt;
+            }
+          } else {
+            pr.x += pr.vx * dt;
+          }
+
+          if (e && Math.abs(pr.x - e.x) < 34 && Math.abs(pr.y - (e.y - 45)) < 42) {
+            if (pr.isMagic) {
+              applyMagicDamageToEnemy(pr.dmg, "Rune Bolt");
+            } else {
+              applyPhysicalDamageToEnemy(pr.dmg, pr.type === "boomerang" ? "Boomerang Slash" : "Slash Wave");
+            }
+            if (pr.type !== "boomerang") {
+              state.projectiles.splice(i, 1);
+              continue;
+            }
+            pr.hitEnemyCount = (pr.hitEnemyCount || 0) + 1;
+            if (pr.hitEnemyCount >= 2) {
+              state.projectiles.splice(i, 1);
+              continue;
+            }
+            // Push slightly past so it doesn't double-hit on the exact same frame
+            pr.x += pr.vx > 0 ? 22 : -22;
+          }
+
+          if (pr.x > canvas.width + 40 || pr.x < -40) {
+            state.projectiles.splice(i, 1);
+          }
+        } else {
+          // Enemy projectile
+          if (pr.type === "boomerang") {
+            if (pr.phase === "out") {
+              pr.x += pr.vx * dt;
+              if (pr.x <= pr.minX) {
+                pr.phase = "return";
+                pr.vx = Math.abs(pr.vx);
+              }
+            } else {
+              pr.x += pr.vx * dt;
+            }
+          } else {
+            pr.x += pr.vx * dt;
+          }
+
+          if (Math.abs(pr.x - p.x) < 30 && Math.abs(pr.y - (p.y - 45)) < 42) {
+            damagePlayer(pr.dmg, pr.staDrain, pr.manaDrain, pr.label);
+            state.projectiles.splice(i, 1);
+            continue;
+          }
+
+          if (pr.x < -40 || pr.x > canvas.width + 40) {
+            state.projectiles.splice(i, 1);
+          }
+        }
+      }
+
+      for (let i = state.sparks.length - 1; i >= 0; i--) {
+        const sp = state.sparks[i];
+        sp.x += sp.vx * dt;
+        sp.y += sp.vy * dt;
+        sp.vy += 260 * dt;
+        sp.life -= dt;
+        if (sp.life <= 0) state.sparks.splice(i, 1);
+      }
+
+      if (state.shakeTimer > 0) {
+        state.shakeTimer = Math.max(0, state.shakeTimer - dt);
+      }
+    }
+
+    function updateTimers(dt) {
+      state.time += dt;
+      const p = state.player;
+
+      if (p.burstTimer > 0) p.burstTimer = Math.max(0, p.burstTimer - dt);
+      if (p.dodgeTimer > 0) p.dodgeTimer = Math.max(0, p.dodgeTimer - dt);
+      if (p.parryTimer > 0) p.parryTimer = Math.max(0, p.parryTimer - dt);
+      if (p.stunTimer > 0) p.stunTimer = Math.max(0, p.stunTimer - dt);
+      if (p.animTimer > 0) {
+        p.animTimer -= dt;
+        if (p.animTimer <= 0) p.animState = "idle";
+      }
+
+      // Gentle passive stamina/mana trickle in combat
+      if (state.screen === "combat" && p.stunTimer <= 0) {
+        p.stamina = Math.min(getEffectiveMaxStamina(), p.stamina + 3.2 * dt);
+        p.mana = Math.min(p.maxMana, p.mana + 2.4 * dt);
+      }
+    }
+
+    function drawMapView() {
+      ctx.fillStyle = "#101724";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Subtle lane labels
+      ctx.font = "bold 11px system-ui";
+      ctx.fillStyle = "#64748b";
+      ctx.fillText("TOP: Attrition & Gates (4)", 18, 36);
+      ctx.fillText("MID: Straight Gauntlet (3)", 18, 198);
+      ctx.fillText("BOT: Randomized / Arcana (4)", 18, 396);
+
+      // Draw edges (including intersections)
+      Object.values(NODES).forEach((node) => {
+        node.next.forEach((nextId) => {
+          const target = NODES[nextId];
+          if (!target) return;
+          const isReachable = node.id === state.currentNodeId;
+          ctx.strokeStyle = isReachable ? "#38bdf8" : "#2c3952";
+          ctx.lineWidth = isReachable ? 3 : 1.75;
+          ctx.beginPath();
+          ctx.moveTo(node.x, node.y);
+          ctx.lineTo(target.x, target.y);
+          ctx.stroke();
+        });
+      });
+
+      const availableIds = new Set(getAvailableNextNodes().map((n) => n.id));
+
+      // Draw nodes
+      Object.values(NODES).forEach((node) => {
+        const isCurrent = node.id === state.currentNodeId;
+        const isAvailable = availableIds.has(node.id);
+        const isCleared = state.clearedNodes.has(node.id) || state.resolvedObstacles.has(node.id);
+
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, node.archetype === "orc_mage_boss" ? 22 : 16, 0, Math.PI * 2);
+
+        if (node.archetype === "orc_mage_boss") {
+          ctx.fillStyle = isCleared ? "#14532d" : "#4c1d95";
+        } else if (node.kind === "obstacle") {
+          ctx.fillStyle = isCleared ? "#1e293b" : "#78350f";
+        } else if (node.kind === "enemy") {
+          ctx.fillStyle = isCleared ? "#14532d" : "#7f1d1d";
+        } else {
+          ctx.fillStyle = "#1e3a8a";
+        }
+        ctx.fill();
+
+        ctx.lineWidth = isCurrent ? 3.5 : isAvailable ? 2.5 : 1.5;
+        ctx.strokeStyle = isCurrent ? "#fde047" : isAvailable ? "#38bdf8" : "#475569";
+        ctx.stroke();
+
+        ctx.fillStyle = "#f1f5f9";
+        ctx.font = "11px system-ui";
+        ctx.textAlign = "center";
+        ctx.fillText(node.label, node.x, node.y + (node.y < 140 ? -24 : 30));
+      });
+      ctx.textAlign = "left";
+    }
+
+    function drawStickFighter(x, y, t, anim, opts) {
+      const isEnemy = Boolean(opts.isEnemy);
+      const dir = isEnemy ? -1 : 1;
+      const bob = anim === "idle" ? Math.sin(t * 5) * 3.5 : 0;
+      const lunge =
+        anim === "slash" || anim === "boomerang" || anim === "attack"
+          ? 24 * dir
+          : anim === "dodge"
+          ? 34 * dir
+          : anim === "parry"
+          ? 10 * dir
+          : anim === "hit"
+          ? -14 * dir
+          : 0;
+
+      const headY = y - 66 + bob;
+      const shoulderY = y - 43 + bob;
+      const hipY = y - 12;
+
+      // 5-second burst aura
+      if (!isEnemy && opts.burstActive) {
+        ctx.save();
+        ctx.strokeStyle = "#f59e0b";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(x + lunge * 0.4, y - 38, 44 + Math.sin(t * 16) * 3, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Dodge afterimage
+      if (!isEnemy && anim === "dodge") {
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(x - 24, headY, 10, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = opts.color || "#f8fafc";
+      ctx.lineWidth = opts.isBoss ? 3.8 : 3;
+      ctx.lineCap = "round";
+
+      // Head
+      ctx.beginPath();
+      ctx.arc(x + lunge * 0.4, headY, opts.isBoss ? 13 : 10.5, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Orc Mage horned/hood accent
+      if (opts.isBoss) {
+        ctx.strokeStyle = "#c084fc";
+        ctx.beginPath();
+        ctx.moveTo(x + lunge * 0.4 - 8, headY - 8);
+        ctx.lineTo(x + lunge * 0.4 - 15, headY - 20);
+        ctx.moveTo(x + lunge * 0.4 + 8, headY - 8);
+        ctx.lineTo(x + lunge * 0.4 + 15, headY - 20);
+        ctx.stroke();
+        ctx.strokeStyle = opts.color;
+      }
+
+      // Torso
+      ctx.beginPath();
+      ctx.moveTo(x + lunge * 0.4, headY + 11);
+      ctx.lineTo(x, hipY);
+      ctx.stroke();
+
+      // Legs
+      const stride = anim === "idle" ? Math.sin(t * 4.5) * 4 : 11;
+      ctx.beginPath();
+      ctx.moveTo(x, hipY);
+      ctx.lineTo(x - 12 * dir - stride * dir, y);
+      ctx.moveTo(x, hipY);
+      ctx.lineTo(x + 12 * dir + stride * dir, y);
+      ctx.stroke();
+
+      // Arms / Weapon / Magic pose
+      ctx.beginPath();
+      ctx.moveTo(x + lunge * 0.4, shoulderY);
+      if (anim === "slash" || anim === "attack") {
+        ctx.lineTo(x + (36 + lunge) * dir, shoulderY - 8);
+      } else if (anim === "parry") {
+        ctx.lineTo(x + (26 + lunge) * dir, shoulderY - 14);
+        ctx.stroke();
+        ctx.strokeStyle = "#38bdf8";
+        ctx.beginPath();
+        ctx.arc(x + (32 + lunge) * dir, shoulderY - 10, 15, -0.8, 0.8);
+        ctx.stroke();
+      } else if (anim === "magic" || anim === "burst") {
+        ctx.lineTo(x + 24 * dir, shoulderY - 24);
+        ctx.stroke();
+        ctx.strokeStyle = anim === "burst" ? "#f59e0b" : "#c084fc";
+        ctx.beginPath();
+        ctx.arc(x + 32 * dir, shoulderY - 24, 9, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        ctx.lineTo(x + 18 * dir, shoulderY + 10);
+      }
+      ctx.stroke();
+
+      // Pure HTML/Canvas shield drawn in front of shielded enemies (no external image assets)
+      if (isEnemy && opts.hasShield && opts.shieldHp > 0) {
+        const sx = x - 34;
+        const sy = y - 44;
+        ctx.save();
+        ctx.strokeStyle = "#60a5fa";
+        ctx.fillStyle = "rgba(59, 130, 246, 0.22)";
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.arc(sx + 16, sy, 28, Math.PI * 0.68, Math.PI * 1.32);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    function drawCombatView() {
+      ctx.fillStyle = "#0e1522";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Arena floor
+      ctx.strokeStyle = "#334155";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(45, 325);
+      ctx.lineTo(675, 325);
+      ctx.stroke();
+
+      const p = state.player;
+      drawStickFighter(p.x, p.y, state.time, p.animState, {
+        color: p.stunTimer > 0 ? "#ef4444" : "#f8fafc",
+        burstActive: p.burstTimer > 0
+      });
+
+      if (p.burstTimer > 0) {
+        ctx.fillStyle = "#fbbf24";
+        ctx.font = "bold 12px system-ui";
+        ctx.fillText(`BURST INVULN: ${p.burstTimer.toFixed(1)}s`, p.x - 42, p.y - 98);
+      }
+
+      const e = state.enemy;
+      if (e) {
+        drawStickFighter(e.x, e.y, state.time, e.animState, {
+          isEnemy: true,
+          isBoss: e.isBoss,
+          color: e.isBoss ? "#f59e0b" : "#fca5a5",
+          hasShield: e.hasShield,
+          shieldHp: e.shieldHp
+        });
+
+        // Enemy HP & Shield bars
+        ctx.fillStyle = "#1e293b";
+        ctx.fillRect(e.x - 65, 42, 130, 10);
+        ctx.fillStyle = e.isBoss ? "#f59e0b" : "#ef4444";
+        ctx.fillRect(e.x - 65, 42, 130 * Math.max(0, e.hp / e.maxHp), 10);
+
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "bold 12px system-ui";
+        ctx.fillText(`${e.name} — HP ${Math.ceil(e.hp)}/${e.maxHp}`, e.x - 85, 34);
+
+        if (e.hasShield && e.shieldHp > 0) {
+          ctx.fillStyle = "#93c5fd";
+          ctx.fillText(`Shield: ${Math.ceil(e.shieldHp)}/${e.shieldHp > 0 ? e.shieldHp : 0}`, e.x - 45, 66);
+        }
+
+        if (e.pendingSkill) {
+          ctx.fillStyle = "#fde047";
+          ctx.fillText(`Telegraph: ${e.pendingSkill.label} (${e.windupTimer.toFixed(1)}s)`, e.x - 95, 86);
+        }
+      }
+
+      // Projectiles
+      state.projectiles.forEach((pr) => {
+        ctx.save();
+        ctx.strokeStyle = pr.color;
+        ctx.fillStyle = pr.color;
+        ctx.lineWidth = 3;
+        if (pr.type === "wave" || pr.type === "arcane_wave") {
+          ctx.beginPath();
+          ctx.arc(pr.x, pr.y, 18, -0.75, 0.75);
+          ctx.stroke();
+        } else if (pr.type === "boomerang") {
+          ctx.translate(pr.x, pr.y);
+          ctx.rotate(state.time * 18);
+          ctx.beginPath();
+          ctx.moveTo(-12, -8);
+          ctx.lineTo(12, 0);
+          ctx.lineTo(-12, 8);
+          ctx.closePath();
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.arc(pr.x, pr.y, 8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      });
+
+      // Sparks
+      state.sparks.forEach((sp) => {
+        ctx.fillStyle = sp.color;
+        ctx.globalAlpha = Math.max(0, sp.life / sp.maxLife);
+        ctx.fillRect(sp.x - 2.5, sp.y - 2.5, 5, 5);
+        ctx.globalAlpha = 1;
+      });
+    }
+
+    function drawEndBanner() {
+      ctx.fillStyle = "rgba(10, 14, 22, 0.78)";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = state.screen === "victory" ? "#4ade80" : "#f87171";
+      ctx.font = "bold 28px system-ui";
+      ctx.textAlign = "center";
+      ctx.fillText(
+        state.screen === "victory" ? "QUEST 1 VICTORY — ORC MAGE FALLEN" : "FALLEN IN THE CHRONICLES",
+        canvas.width / 2,
+        canvas.height / 2 - 10
+      );
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "14px system-ui";
+      ctx.fillText("Click 'Restart Quest' to run Quest 1 again.", canvas.width / 2, canvas.height / 2 + 22);
+      ctx.textAlign = "left";
+    }
+
+    function resetQuest() {
+      state.screen = "map";
+      state.currentNodeId = "start";
+      state.clearedNodes.clear();
+      state.resolvedObstacles.clear();
+      state.shrinkSteps = 0;
+      state.enemy = null;
+      state.projectiles = [];
+      state.sparks = [];
+      state.player = {
+        hp: 100,
+        maxHp: 100,
+        stamina: 100,
+        maxStamina: 100,
+        mana: 100,
+        maxMana: 100,
+        stunTimer: 0,
+        burstTimer: 0,
+        dodgeTimer: 0,
+        parryTimer: 0,
+        animState: "idle",
+        animTimer: 0,
+        x: 165,
+        y: 325
+      };
+      ui.logBox.innerHTML = "";
+      logMsg("Quest 1 started: 4 Top, 4 Bottom, 3 Mid = 11 encounters. Pick a path or Rest.", "good");
+      updateHud();
+    }
+
+    // Button listeners
+    ui.restBtn.onclick = restAtCamp;
+    ui.resetRunBtn.onclick = resetQuest;
+    ui.slashBtn.onclick = actionSlash;
+    ui.boomerangBtn.onclick = actionBoomerang;
+    ui.magicBtn.onclick = actionMagic;
+    ui.parryBtn.onclick = actionParry;
+    ui.dodgeBtn.onclick = actionDodge;
+    ui.burstBtn.onclick = actionBurst;
+    ui.fleeBtn.onclick = () => {
+      if (state.screen !== "combat") return;
+      state.screen = "map";
+      state.enemy = null;
+      state.projectiles = [];
+      logMsg("Retreated back to the map.", "combat");
+      updateHud();
+    };
+    ui.sendChantBtn.onclick = handleChantSubmit;
+    ui.chantInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        handleChantSubmit();
+      }
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (document.activeElement === ui.chantInput) return;
+      if (state.screen === "map") {
+        const idx = ["1", "2", "3"].indexOf(e.key);
+        if (idx >= 0) {
+          const nextList = getAvailableNextNodes();
+          if (nextList[idx]) selectNode(nextList[idx].id);
+        }
+      } else if (state.screen === "combat") {
+        const k = e.key.toLowerCase();
+        if (k === "q") actionSlash();
+        else if (k === "e") actionBoomerang();
+        else if (k === "r") actionMagic();
+        else if (k === "f") actionParry();
+        else if (k === "d") actionDodge();
+        else if (k === "b") actionBurst();
+      }
+    });
+
+    let lastTime = performance.now();
+    function frame(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      updateTimers(dt);
+      if (state.screen === "combat") {
+        updateEnemyAI(dt);
+        updateProjectilesAndEffects(dt);
+      }
+
+      ctx.save();
+      if (state.shakeTimer > 0) {
+        const mag = 4.5;
+        ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 2);
+      }
+
+      if (state.screen === "map") drawMapView();
+      else if (state.screen === "combat") drawCombatView();
+      else {
+        drawMapView();
+        drawEndBanner();
+      }
+      ctx.restore();
+
+      updateHud();
+      requestAnimationFrame(frame);
+    }
+
+    resetQuest();
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
