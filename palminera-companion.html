@@ -516,7 +516,7 @@
 
         <span class="tuning-tag" style="margin-left:6px;">Offset ms</span>
         <button type="button" id="btn-offset-minus" style="padding:3px 7px;">-10</button>
-        <input id="offset-input" type="number" value="0" min="-1000" max="1000" step="5" style="width:70px;" />
+        <input id="offset-input" type="number" value="0" min="-2000" max="2000" step="5" style="width:74px;" />
         <button type="button" id="btn-offset-plus" style="padding:3px 7px;">+10</button>
 
         <label class="loop-toggle"><input type="checkbox" id="loop-toggle" /> Loop</label>
@@ -558,7 +558,7 @@
               <button type="button" id="btn-clear-osu">Clear</button>
             </div>
           </div>
-          <textarea id="osu-text-input" placeholder="Paste .osu file contents or [HitObjects] lines here (e.g. 64,192,400,1,0,0:0:0:0:)"></textarea>
+          <textarea id="osu-text-input" placeholder="Paste .osu file contents or [HitObjects] lines here (e.g. 192,192,3784,128,0,5000:0:0:0:0:)"></textarea>
         </div>
       </div>
 
@@ -579,7 +579,7 @@
         </div>
       </div>
 
-      <div class="muted" id="run-summary" style="margin-top:6px;">Keys: D F J K • Start/Restart: F5 (or Enter when idle) • Quick Continue: Enter / Space / C on results</div>
+      <div class="muted" id="run-summary" style="margin-top:6px;">Keys: D F J K (Hold long notes) • Start/Restart: F5 (or Enter when idle) • Quick Continue: Enter / Space / C</div>
     </div>
   </div>
 
@@ -595,7 +595,6 @@
     const THIRTY_SEC_MS = 30000;
     const LOOP_TAIL_CUTOFF_MS = 850;
     const HIT_WINDOW_MS = 140;
-    const CHART_LEAD_IN_MS = 1500;
 
     let session = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
     let characters = [];
@@ -672,7 +671,6 @@
     let fallbackTimer = null;
     let loopDurationMs = THIRTY_SEC_MS;
 
-    // Audio-anchored clock locked strictly to playback start
     let playStartAudioCtxSec = 0;
     let playStartChartMs = 0;
     let fallbackChartMs = 0;
@@ -789,6 +787,16 @@
       return 3;
     }
 
+    function parseHoldEndMs(parts, startMs) {
+      // Type bit 128 = mania hold note; endTime is typically parts[5] before ':'
+      const objType = Number(parts[3] || 0);
+      if ((objType & 128) === 0 || !parts[5]) return startMs;
+      const endStr = String(parts[5]).split(":")[0].trim();
+      const endVal = Number(endStr);
+      if (!Number.isFinite(endVal) || endVal <= startMs) return startMs;
+      return endVal;
+    }
+
     function parseOsuText(rawText) {
       const lines = String(rawText || "").split(/\r?\n/);
       let section = "";
@@ -829,7 +837,13 @@
             const x = Number(parts[0]);
             const timeMs = Number(parts[2]);
             if (Number.isFinite(x) && Number.isFinite(timeMs) && timeMs >= 0) {
-              rawObjects.push({ rawTimeMs: timeMs, lane: xToLane4K(x) });
+              const endTimeMs = parseHoldEndMs(parts, timeMs);
+              rawObjects.push({
+                rawTimeMs: timeMs,
+                rawEndTimeMs: endTimeMs,
+                isHold: endTimeMs > timeMs + 10,
+                lane: xToLane4K(x)
+              });
             }
           }
         }
@@ -840,7 +854,6 @@
       }
 
       rawObjects.sort((a, b) => a.rawTimeMs - b.rawTimeMs || a.lane - b.lane);
-      const firstTimeMs = rawObjects[0].rawTimeMs;
 
       const notes = [];
       let i = 0;
@@ -854,13 +867,19 @@
           i += 1;
         }
         const isChord = group.length >= 2;
-        const relTimeMs = CHART_LEAD_IN_MS + Math.max(0, groupStart - firstTimeMs);
         for (const item of group) {
-          notes.push({ baseHitTimeMs: relTimeMs, lane: item.lane, isChord });
+          notes.push({
+            baseHitTimeMs: item.rawTimeMs,
+            baseEndTimeMs: item.rawEndTimeMs,
+            isHold: item.isHold,
+            lane: item.lane,
+            isChord
+          });
         }
       }
 
-      const lastRelMs = notes[notes.length - 1].baseHitTimeMs;
+      const maxEndMs = notes.reduce((acc, n) => Math.max(acc, n.baseEndTimeMs || n.baseHitTimeMs), 0);
+      const holdCount = notes.filter((n) => n.isHold).length;
       const label = [artist, title, version].filter(Boolean).join(" - ") || "Custom .osu Chart";
       return {
         ok: true,
@@ -870,7 +889,9 @@
         audioFilename,
         bgFilename,
         notes,
-        endMs: lastRelMs + 1000,
+        holdCount,
+        firstNoteMs: notes[0].baseHitTimeMs,
+        endMs: maxEndMs + 1000,
         label
       };
     }
@@ -888,7 +909,8 @@
       customChartEndMs = parsed.endMs;
       customChartTitle = parsed.label;
       if (saveToStorage) localStorage.setItem(OSU_STORAGE_KEY, rawText);
-      osuStatus.textContent = `Loaded "${customChartTitle}" (${customChartNotes.length} notes).`;
+      osuStatus.textContent =
+        `Loaded "${customChartTitle}" (${customChartNotes.length} notes, ${parsed.holdCount} holds, first @ ${parsed.firstNoteMs}ms).`;
       updateActiveReadout();
       return true;
     }
@@ -1466,10 +1488,10 @@
     let streamDir = 1;
     let osuChartIndex = 0;
     let tiles = [];
+    let heldLanes = [false, false, false, false];
     let flashLane = -1;
     let flashUntilMs = 0;
 
-    // Readable visual approach time so 2X feels snappy without instant-dropping notes
     function approachWindowMs() {
       const ns = getNoteSpeed();
       const thirtyBoost = currentMode === "survival" && passedThirtySec ? 1.15 : 1.0;
@@ -1543,6 +1565,7 @@
       if (!running) return;
       running = false;
       stopGameplayAudio();
+      heldLanes = [false, false, false, false];
       btnRunToggle.textContent = "Start Play";
 
       const endedHits = hitsCount;
@@ -1583,11 +1606,12 @@
       combo = 0;
       maxCombo = 0;
       chartClockMs = 0;
-      nextBeatMs = CHART_LEAD_IN_MS;
+      nextBeatMs = 150;
       osuChartIndex = 0;
       streamLane = 0;
       streamDir = 1;
       tiles = [];
+      heldLanes = [false, false, false, false];
       updateHud();
 
       try {
@@ -1597,7 +1621,6 @@
         summaryEl.textContent = `Audio warning (${err.message}) — running clock fallback.`;
       }
 
-      // Anchor audio & frame timing together only after audio setup finishes
       lastFrameMs = performance.now();
       startFreshAudioSegment(handleSegmentEnded);
       running = true;
@@ -1616,7 +1639,7 @@
         loopCount += 1;
         passedThirtySec = false;
         tiles = [];
-        nextBeatMs = CHART_LEAD_IN_MS;
+        nextBeatMs = 150;
       } else {
         tiles = [];
         osuChartIndex = 0;
@@ -1636,6 +1659,7 @@
 
     function handleLanePress(laneIdx, nowPerfMs) {
       if (!running) return;
+      heldLanes[laneIdx] = true;
       flashLane = laneIdx;
       flashUntilMs = nowPerfMs + 80;
 
@@ -1658,12 +1682,16 @@
 
       if (candidate && bestAbsDiff <= HIT_WINDOW_MS) {
         candidate.hit = true;
+        if (candidate.isHold) {
+          candidate.holding = true;
+        }
         hitsCount += 1;
         combo += 1;
         if (combo > maxCombo) maxCombo = combo;
         updateHud();
         summaryEl.textContent =
-          `Hit ${LANE_LABELS[laneIdx]} @ ${Math.round(candidate.hitTimeMs)}ms • Delta: ${formatDeltaMs(bestSignedDiff)} (Offset ${getOffsetMs()}ms)`;
+          `${candidate.isHold ? "Hold Start" : "Hit"} ${LANE_LABELS[laneIdx]} @ ${Math.round(candidate.hitTimeMs)}ms • ` +
+          `Delta: ${formatDeltaMs(bestSignedDiff)} (Offset ${getOffsetMs()}ms)`;
       } else if (currentMode === "survival") {
         finishRun(`Off-beat/wrong lane on ${LANE_LABELS[laneIdx]}`, true);
       } else {
@@ -1672,6 +1700,28 @@
         updateHud();
         summaryEl.textContent =
           `Miss on ${LANE_LABELS[laneIdx]} @ ${Math.round(judgedTimeMs)}ms • Offset ${getOffsetMs()}ms`;
+      }
+    }
+
+    function handleLaneRelease(laneIdx) {
+      heldLanes[laneIdx] = false;
+      if (!running) return;
+      const judgedTimeMs = chartClockMs + getOffsetMs();
+
+      for (const t of tiles) {
+        if (t.isHold && t.holding && !t.holdDone && !t.missed && t.lane === laneIdx) {
+          if (judgedTimeMs < t.endTimeMs - HIT_WINDOW_MS) {
+            t.holding = false;
+            t.missed = true;
+            combo = 0;
+            missesCount += 1;
+            updateHud();
+            summaryEl.textContent = `Dropped hold early on ${LANE_LABELS[laneIdx]}`;
+          } else {
+            t.holdDone = true;
+            t.holding = false;
+          }
+        }
       }
     }
 
@@ -1700,12 +1750,26 @@
       }
     });
 
+    window.addEventListener("keyup", (e) => {
+      const idx = LANES.indexOf(e.code);
+      if (idx !== -1) {
+        e.preventDefault();
+        handleLaneRelease(idx);
+      }
+    });
+
     canvas.addEventListener("pointerdown", (e) => {
       if (!running) return;
       const rect = canvas.getBoundingClientRect();
       const relX = ((e.clientX - rect.left) / rect.width) * canvas.width;
       const laneIdx = Math.min(3, Math.max(0, Math.floor(relX / (canvas.width / 4))));
       handleLanePress(laneIdx, performance.now());
+    });
+
+    window.addEventListener("pointerup", () => {
+      for (let i = 0; i < 4; i++) {
+        if (heldLanes[i]) handleLaneRelease(i);
+      }
     });
 
     function survivalStepMs() {
@@ -1719,10 +1783,10 @@
       const allowChord = (passedThirtySec || loopCount >= 2) && hitsCount > 0 && hitsCount % 12 === 0;
       if (allowChord) {
         const otherLane = (streamLane + 2) % 4;
-        tiles.push({ lane: streamLane, hitTimeMs: hitAtMs, hit: false, missed: false, isChord: true });
-        tiles.push({ lane: otherLane, hitTimeMs: hitAtMs, hit: false, missed: false, isChord: true });
+        tiles.push({ lane: streamLane, hitTimeMs: hitAtMs, endTimeMs: hitAtMs, isHold: false, hit: false, holding: false, holdDone: false, missed: false, isChord: true });
+        tiles.push({ lane: otherLane, hitTimeMs: hitAtMs, endTimeMs: hitAtMs, isHold: false, hit: false, holding: false, holdDone: false, missed: false, isChord: true });
       } else {
-        tiles.push({ lane: streamLane, hitTimeMs: hitAtMs, hit: false, missed: false, isChord: false });
+        tiles.push({ lane: streamLane, hitTimeMs: hitAtMs, endTimeMs: hitAtMs, isHold: false, hit: false, holding: false, holdDone: false, missed: false, isChord: false });
       }
 
       if (streamLane === 3) streamDir = -1;
@@ -1762,7 +1826,11 @@
               tiles.push({
                 lane: note.lane,
                 hitTimeMs: note.baseHitTimeMs,
+                endTimeMs: note.baseEndTimeMs || note.baseHitTimeMs,
+                isHold: Boolean(note.isHold),
                 hit: false,
+                holding: false,
+                holdDone: false,
                 missed: false,
                 isChord: note.isChord
               });
@@ -1784,7 +1852,8 @@
 
       for (let i = 0; i < 4; i++) {
         const x = i * laneW;
-        ctx.fillStyle = (running && i === flashLane && nowPerfMs < flashUntilMs) ? "#162b47" : "#0a0f18";
+        const lit = running && ((i === flashLane && nowPerfMs < flashUntilMs) || heldLanes[i]);
+        ctx.fillStyle = lit ? "#162b47" : "#0a0f18";
         ctx.fillRect(x, 0, laneW, canvas.height);
         ctx.strokeStyle = "#1c2a42";
         ctx.strokeRect(x, 0, laneW, canvas.height);
@@ -1808,9 +1877,13 @@
       if (running) {
         const winMs = approachWindowMs();
         for (const t of tiles) {
-          if (t.hit || t.missed) continue;
+          if (t.missed || t.holdDone) continue;
+          if (t.hit && !t.isHold) continue;
+
           const timeUntilHit = t.hitTimeMs - chartClockMs;
-          if (timeUntilHit < -HIT_WINDOW_MS) {
+          const timeUntilEnd = t.endTimeMs - chartClockMs;
+
+          if (!t.hit && timeUntilHit < -HIT_WINDOW_MS) {
             if (currentMode === "survival") {
               finishRun(`Missed tile in lane ${LANE_LABELS[t.lane]}`, true);
               break;
@@ -1822,13 +1895,31 @@
             summaryEl.textContent = `Missed note in ${LANE_LABELS[t.lane]} @ ${Math.round(t.hitTimeMs)}ms`;
             continue;
           }
-          const progress = 1 - timeUntilHit / winMs;
-          const y = progress * hitLineY;
+
+          if (t.isHold && t.holding && timeUntilEnd <= 0) {
+            t.holdDone = true;
+            t.holding = false;
+            continue;
+          }
+
+          const headY = t.holding ? hitLineY : (1 - timeUntilHit / winMs) * hitLineY;
+          const tailY = (1 - timeUntilEnd / winMs) * hitLineY;
           const x = t.lane * laneW + 14;
-          ctx.fillStyle = t.isChord ? "#f43f5e" : "#22d3ee";
-          ctx.fillRect(x, y - 14, laneW - 28, 28);
+          const w = laneW - 28;
+
+          if (t.isHold) {
+            const topY = Math.min(headY, tailY);
+            const bodyH = Math.max(8, Math.abs(headY - tailY));
+            ctx.fillStyle = t.holding ? "rgba(74, 222, 128, 0.45)" : "rgba(245, 158, 11, 0.35)";
+            ctx.fillRect(x + 8, topY, w - 16, bodyH);
+          }
+
+          if (!t.hit) {
+            ctx.fillStyle = t.isHold ? "#f59e0b" : (t.isChord ? "#f43f5e" : "#22d3ee");
+            ctx.fillRect(x, headY - 14, w, 28);
+          }
         }
-        tiles = tiles.filter((t) => !t.hit && !t.missed);
+        tiles = tiles.filter((t) => !t.missed && !t.holdDone && (!t.hit || t.isHold));
       } else {
         ctx.fillStyle = "#64748b";
         ctx.font = "14px Consolas";
