@@ -226,6 +226,9 @@
       font-size: 0.78rem;
     }
     .links a:hover { border-color: var(--accent-cyan); }
+    .links a.locked-link {
+      display: none;
+    }
 
     .tuning-strip {
       display: flex;
@@ -412,7 +415,7 @@
     .end-overlay {
       position: absolute;
       inset: 0;
-      background: rgba(6, 9, 15, 0.9);
+      background: rgba(6, 9, 15, 0.92);
       border: 1px solid #334566;
       border-radius: 6px;
       display: none;
@@ -428,14 +431,20 @@
       border-top: 3px solid var(--accent-pink);
       border-radius: 6px;
       padding: 18px 20px;
-      max-width: 390px;
+      max-width: 400px;
       width: 100%;
       text-align: center;
       display: grid;
       gap: 10px;
     }
+    .end-card.gameover {
+      border-color: var(--accent-pink);
+      border-top: 4px solid #ef4444;
+      box-shadow: 0 0 28px rgba(244, 63, 94, 0.28);
+    }
 
-    .end-title { font-size: 1.15rem; color: var(--accent-lime); font-weight: bold; letter-spacing: 0.06em; }
+    .end-title { font-size: 1.25rem; color: var(--accent-lime); font-weight: bold; letter-spacing: 0.08em; }
+    .end-card.gameover .end-title { color: #fb7185; font-size: 1.35rem; }
     .end-stats {
       background: var(--bg-inset);
       border: 1px solid #1e2d47;
@@ -481,7 +490,7 @@
       </div>
 
       <div class="links">
-        <a href="https://palminera.github.io/palminera/char-create.html" target="_blank" rel="noopener">Character Create</a>
+        <a href="https://palminera.github.io/palminera/char-create.html" id="link-char-create" target="_blank" rel="noopener">Character Create</a>
         <a href="https://palminera.github.io/palminera/palminera-tutorial.html" target="_blank" rel="noopener">Tutorial 1</a>
         <a href="https://palminera.github.io/palminera/graveyard.html" target="_blank" rel="noopener">Graveyard</a>
         <span class="warn" id="auth-gate-note">Log in with Discord first to unlock runs &amp; rewards.</span>
@@ -569,8 +578,8 @@
       <div class="stage-wrap">
         <canvas id="tiles-canvas" width="860" height="440"></canvas>
         <div class="end-overlay" id="end-overlay">
-          <div class="end-card">
-            <div class="end-title" id="end-title">RUN FINISHED</div>
+          <div class="end-card" id="end-card">
+            <div class="end-title" id="end-title">GAME OVER</div>
             <div class="muted" id="end-reason">Run complete</div>
             <div class="end-stats" id="end-stats">
               Hits: 0 • Misses: 0<br />
@@ -611,6 +620,7 @@
     const btnLogout = document.getElementById("btn-discord-logout");
     const btnSync = document.getElementById("btn-sync");
     const btnRunToggle = document.getElementById("btn-run-toggle");
+    const linkCharCreate = document.getElementById("link-char-create");
     const gateNote = document.getElementById("auth-gate-note");
 
     const avatarImg = document.getElementById("discord-avatar-img");
@@ -652,6 +662,7 @@
     const osuStatus = document.getElementById("osu-status");
 
     const endOverlay = document.getElementById("end-overlay");
+    const endCard = document.getElementById("end-card");
     const endTitle = document.getElementById("end-title");
     const endReason = document.getElementById("end-reason");
     const endStats = document.getElementById("end-stats");
@@ -1382,6 +1393,17 @@
       return String(rawStatus);
     }
 
+    function hasAliveCharacter() {
+      return characters.some((r) => r.status === "alive") || activeChar?.status === "alive";
+    }
+
+    function updateCharCreateLock() {
+      const loggedIn = Boolean(session?.discord_id);
+      const canCreate = loggedIn && !hasAliveCharacter();
+      linkCharCreate.classList.toggle("locked-link", !canCreate);
+      linkCharCreate.setAttribute("aria-disabled", String(!canCreate));
+    }
+
     function renderCharacter(ch) {
       activeChar = ch || null;
       if (ch) localStorage.setItem(CACHE_KEY, JSON.stringify(ch));
@@ -1400,6 +1422,7 @@
       btnLogout.style.display = loggedIn ? "inline-block" : "none";
       charSelect.disabled = !loggedIn || characters.length === 0;
       btnSync.disabled = !loggedIn;
+      updateCharCreateLock();
 
       const canPlay = Boolean(loggedIn && activeChar && activeChar.status === "alive");
       btnRunToggle.disabled = !canPlay && !running;
@@ -1407,13 +1430,19 @@
       if (!loggedIn) {
         gateNote.textContent = "Log in with Discord first to unlock runs & rewards.";
       } else if (!activeChar) {
-        gateNote.textContent = "No character found for this Discord account—create one in Character Create.";
+        gateNote.textContent = "No character found for this Discord account.";
       } else if (activeChar.status !== "alive") {
-        gateNote.textContent = `${activeChar.char_name} is "${formatDisplayStatus(activeChar.status)}". Create a new character to play.`;
+        gateNote.textContent = `${activeChar.char_name} is ${formatDisplayStatus(activeChar.status)}.`;
       } else {
         gateNote.textContent = `Ready as ${activeChar.char_name}.`;
       }
     }
+
+    linkCharCreate.addEventListener("click", (e) => {
+      if (linkCharCreate.classList.contains("locked-link")) {
+        e.preventDefault();
+      }
+    });
 
     async function syncCharacters() {
       if (!session?.discord_id) {
@@ -1432,7 +1461,8 @@
           throw new Error(data?.error || "Failed to load characters");
         }
 
-        characters = data.filter((row) => String(row.discord_id || "") === String(session.discord_id));
+        const matching = data.filter((row) => String(row.discord_id || "") === String(session.discord_id));
+        characters = matching.length > 0 ? [matching[matching.length - 1]] : [];
         charSelect.innerHTML = "";
 
         characters.forEach((row) => {
@@ -1442,13 +1472,7 @@
           charSelect.appendChild(opt);
         });
 
-        const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
-        const chosen =
-          characters.find((r) => String(r.id) === String(activeChar?.id || cached?.id)) ||
-          characters.find((r) => r.status === "alive") ||
-          characters[0] ||
-          null;
-
+        const chosen = characters[0] || null;
         if (chosen) charSelect.value = chosen.id;
         renderCharacter(chosen);
         syncStatus.textContent = `Synced ${characters.length} character(s) at ${new Date().toLocaleTimeString()}`;
@@ -1530,11 +1554,12 @@
 
     function dismissEndOverlay() {
       endOverlay.classList.remove("open");
+      endCard.classList.remove("gameover");
     }
 
     btnEndContinue.addEventListener("click", dismissEndOverlay);
 
-    async function persistRewards(finalHits, finalMisses, finalMaxCombo) {
+    async function persistRewards(finalHits, finalMisses, finalMaxCombo, isDeath = false) {
       const rewards = calcRewards(finalHits, finalMisses, finalMaxCombo);
       endStats.innerHTML =
         `Hits: <strong>${finalHits}</strong> • Misses: <strong>${finalMisses}</strong><br />` +
@@ -1542,7 +1567,9 @@
         `<span class="reward-highlight">+${rewards.xp} XP • +${rewards.gold} Gold</span>`;
 
       if (!session?.discord_id || !activeChar?.id || (rewards.xp <= 0 && rewards.gold <= 0)) {
-        endSyncNote.textContent = "No net XP or Gold earned.";
+        endSyncNote.textContent = isDeath
+          ? "GAME OVER — No net XP or Gold earned."
+          : "No net XP or Gold earned.";
         return;
       }
 
@@ -1585,10 +1612,11 @@
       tiles = [];
       renderCharacter(activeChar);
 
-      endTitle.textContent = isDeath ? "YOU DIED" : "RUN COMPLETE";
+      endCard.classList.toggle("gameover", isDeath);
+      endTitle.textContent = isDeath ? "GAME OVER" : "RUN COMPLETE";
       endReason.textContent = reason;
       endOverlay.classList.add("open");
-      persistRewards(endedHits, endedMisses, endedMaxCombo);
+      persistRewards(endedHits, endedMisses, endedMaxCombo, isDeath);
     }
 
     async function startOrRestartRun() {
@@ -1806,7 +1834,6 @@
       return survivalStepMs();
     }
 
-    // Project SEKAI-style slanted perspective: depth compresses near the top horizon and widens toward the judgment line
     function projectSekaiPoint(laneIdx, progress, hitLineY, use3D) {
       const laneW = canvas.width / 4;
       const rawLeft = laneIdx * laneW;
