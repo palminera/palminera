@@ -317,6 +317,7 @@
     const canvas = document.getElementById("gameCanvas");
     const ctx = canvas.getContext("2d");
 
+    const API_BASE = "https://palminera-api.trollwarlordpolo.workers.dev";
     const ACTIVE_CHAR_KEY = "chant_deflect_active_char";
     const GRAVEYARD_KEY = "palminera_graveyard_entries";
 
@@ -357,12 +358,36 @@
       }
     }
 
+    async function persistPermadeathToApi(charId, discordId) {
+      if (!charId) return;
+      try {
+        const res = await fetch(`${API_BASE}/api/characters/${encodeURIComponent(charId)}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            status: "dead",
+            ...(discordId ? { discord_id: String(discordId) } : {})
+          })
+        });
+        if (!res.ok) {
+          const errText = await res.text().catch(() => "");
+          logMsg(`Warning: Failed to sync permadeath to server (${res.status}) ${errText}`, "danger");
+        } else {
+          logMsg("Permadeath synced to server (status: dead).", "danger");
+        }
+      } catch (err) {
+        logMsg(`Warning: Network error syncing permadeath (${err.message}).`, "danger");
+      }
+    }
+
     function recordCharacterDeathInGraveyard(cause) {
       if (state.graveyardRecorded) return;
       state.graveyardRecorded = true;
 
       const p = state.player;
       const entry = {
+        id: p.id || null,
+        discord_id: p.discordId || null,
         name: p.name,
         level: p.level,
         quest: "Quest 1",
@@ -381,6 +406,8 @@
       } catch (_) {
         // Ignore storage errors if private mode blocks writes
       }
+
+      persistPermadeathToApi(p.id, p.discordId);
     }
 
     // 11 Encounters total: 4 Top + 4 Bottom + 3 Mid
@@ -633,6 +660,8 @@
       const baseHp = Number(saved?.max_hp) || 100;
       const baseSta = Number(saved?.max_sta) || 100;
       return {
+        id: saved?.id || null,
+        discordId: saved?.discord_id || null,
         name: saved?.char_name || "WANDERER",
         level: Number(saved?.level) || 1,
         hp: baseHp,
@@ -708,8 +737,10 @@
       state.player.hp = 0;
       state.player.animState = "ko";
       state.screen = "defeat";
+      state.shakeTimer = 0;
       recordCharacterDeathInGraveyard(cause);
       logMsg(`${state.player.name} has fallen (${cause}). Sent to the Graveyard — create a new character to continue.`, "danger");
+      updateHud();
     }
 
     function applyShrinkOnProgress() {
@@ -828,6 +859,7 @@
         logMsg(`Struggled past ${node.label} low on resources (-12 HP).`, "danger");
         if (p.hp <= 0) {
           triggerPermadeath(node.label);
+          return;
         }
       }
       clampResources();
@@ -837,7 +869,6 @@
     function restAtCamp() {
       if (state.screen !== "map") return;
       const p = state.player;
-      // Rest is the ONLY place healing happens
       state.shrinkSteps = Math.max(0, state.shrinkSteps - 2);
       const effStaCap = getEffectiveMaxStamina();
       p.hp = Math.min(p.maxHp, p.hp + 55);
@@ -846,7 +877,6 @@
       clampResources();
       logMsg(`Resting by the fire: restored +55 HP, +45 MANA, and reset stamina (${effStaCap}).`, "good");
 
-      // Darkest Dungeon style ambush roll on Rest (32% chance)
       if (Math.random() < 0.32) {
         logMsg("AMBUSH IN THE DARK! Enemies jump your camp while resting!", "danger");
         const ambushArchetype = state.currentNodeId.startsWith("mid") || state.currentNodeId.includes("3") || state.currentNodeId.includes("4")
@@ -870,6 +900,7 @@
       state.activeNodeId = node.id;
       state.projectiles = [];
       state.sparks = [];
+      state.shakeTimer = 0;
       state.player.stunTimer = 0;
       state.player.dodgeTimer = 0;
       state.player.parryTimer = 0;
@@ -902,7 +933,6 @@
       const staRatio = p.stamina / effMaxSta;
       const manaRatio = p.mana / Math.max(1, p.maxMana);
 
-      // Base 8% stun chance; spikes sharply when stamina or mana is low
       const lowStaBonus = (1 - staRatio) * 45;
       const lowManaBonus = (1 - manaRatio) * 30;
       return Math.min(88, Math.round(8 + lowStaBonus + lowManaBonus));
@@ -919,7 +949,6 @@
       }
 
       if (p.parryTimer > 0) {
-        // Parrying drains stamina (high/mid/low & rapid parries punish stamina)
         const parryCost = 10 + Math.round(staDrain * 0.35);
         p.stamina = Math.max(0, p.stamina - parryCost);
         p.parryTimer = 0;
@@ -938,7 +967,6 @@
         return;
       }
 
-      // Direct hit on player
       p.hp -= rawDmg;
       p.stamina = Math.max(0, p.stamina - Math.round(staDrain * 0.6));
       if (manaDrain > 0) {
@@ -963,6 +991,7 @@
       clampResources();
       if (p.hp <= 0) {
         triggerPermadeath(sourceLabel);
+        return;
       }
       updateHud();
     }
@@ -998,7 +1027,6 @@
     function applyMagicDamageToEnemy(dmg, label) {
       const e = state.enemy;
       if (!e) return;
-      // Magic / chants bypass shields completely
       e.hp = Math.max(0, e.hp - dmg);
       setEnemyAnim("hit", 0.22);
       addSpark(e.x - 10, e.y - 45, "#c084fc", 14);
@@ -1013,6 +1041,7 @@
 
       logMsg(`${e.name} defeated!`, "good");
       state.projectiles = [];
+      state.shakeTimer = 0;
       state.enemy = null;
 
       if (state.activeNodeId && NODES[state.activeNodeId]) {
@@ -1420,12 +1449,10 @@
       ctx.lineWidth = opts.isBoss ? 3.8 : 3;
       ctx.lineCap = "round";
 
-      // Head
       ctx.beginPath();
       ctx.arc(px, headY, opts.isBoss ? 13 : 12, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Orc tusks / horns on Orc archetypes & Boss
       if (isEnemy) {
         ctx.strokeStyle = opts.isBoss ? "#c084fc" : "#a3e635";
         ctx.beginPath();
@@ -1437,13 +1464,11 @@
         ctx.strokeStyle = anim === "hit" ? "#ef4444" : opts.color;
       }
 
-      // Torso
       ctx.beginPath();
       ctx.moveTo(px, headY + 12);
       ctx.lineTo(x - lunge * 0.25, hipY);
       ctx.stroke();
 
-      // Arms
       ctx.beginPath();
       ctx.moveTo(px - lunge * 0.1, shoulderY);
       if (anim === "slash" || anim === "attack") {
@@ -1469,7 +1494,6 @@
       }
       ctx.stroke();
 
-      // Legs
       const isLowAttack = isEnemy && opts.pendingKind === "low";
       const stride = anim === "idle" ? Math.sin(t * 4.5) * 3.5 : (isDodging ? 12 : 6);
       ctx.beginPath();
@@ -1483,7 +1507,6 @@
       }
       ctx.stroke();
 
-      // Shield in front of shielded enemies
       if (isEnemy && opts.hasShield && opts.shieldHp > 0) {
         const sx = x - 34;
         const sy = y - 44;
@@ -1616,6 +1639,7 @@
       state.enemy = null;
       state.projectiles = [];
       state.sparks = [];
+      state.shakeTimer = 0;
       state.player = createInitialPlayer();
       ui.logBox.innerHTML = "";
       logMsg(`Quest 1 started as ${state.player.name} (4 Top, 4 Bottom, 3 Mid = 11 encounters).`, "good");
@@ -1633,6 +1657,7 @@
       state.screen = "map";
       state.enemy = null;
       state.projectiles = [];
+      state.shakeTimer = 0;
       logMsg("Retreated back to the map.", "combat");
       updateHud();
     };
@@ -1671,6 +1696,8 @@
       if (state.screen === "combat") {
         updateEnemyAI(dt);
         updateProjectilesAndEffects(dt);
+      } else {
+        if (state.shakeTimer > 0) state.shakeTimer = Math.max(0, state.shakeTimer - dt);
       }
 
       ctx.save();
@@ -1687,7 +1714,6 @@
       }
       ctx.restore();
 
-      updateHud();
       requestAnimationFrame(frame);
     }
 
