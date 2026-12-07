@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Graveyard — Chant & Deflect</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0b0e14;
+    color: #e6e8ef;
+    font-family: 'Consolas', 'Courier New', monospace;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px;
+    min-height: 100vh;
+  }
+  .container {
+    width: 100%;
+    max-width: 780px;
+    background: #151923;
+    border: 1px solid #2a3142;
+    border-radius: 10px;
+    padding: 22px;
+  }
+  .header-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 18px;
+    flex-wrap: wrap;
+  }
+  h1 {
+    font-size: 1.2rem;
+    letter-spacing: 1px;
+    color: #f87171;
+    margin-bottom: 4px;
+  }
+  .subtitle {
+    font-size: 0.8rem;
+    color: #94a3b8;
+  }
+  .nav-actions {
+    display: flex;
+    gap: 10px;
+  }
+  .btn-link, .btn-refresh {
+    background: #1e2536;
+    color: #cbd5e1;
+    border: 1px solid #384461;
+    border-radius: 6px;
+    padding: 8px 14px;
+    font-family: inherit;
+    font-size: 0.8rem;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .btn-link:hover, .btn-refresh:hover {
+    background: #29334a;
+    border-color: #7dd3fc;
+  }
+  #status-banner {
+    font-size: 0.8rem;
+    color: #94a3b8;
+    margin-bottom: 14px;
+    min-height: 18px;
+  }
+  .grave-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .grave-card {
+    background: #111622;
+    border: 1px solid #2a3142;
+    border-left: 4px solid #ef4444;
+    border-radius: 8px;
+    padding: 14px 16px;
+  }
+  .grave-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    margin-bottom: 6px;
+    flex-wrap: wrap;
+  }
+  .char-title {
+    font-size: 1rem;
+    font-weight: bold;
+    color: #f8fafc;
+  }
+  .char-meta {
+    font-size: 0.78rem;
+    color: #fca5a5;
+  }
+  .char-stats {
+    font-size: 0.78rem;
+    color: #94a3b8;
+    line-height: 1.45;
+  }
+  .empty-state {
+    background: #101520;
+    border: 1px solid #263042;
+    border-radius: 8px;
+    padding: 20px;
+    text-align: center;
+    font-size: 0.85rem;
+    color: #94a3b8;
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div class="header-row">
+    <div>
+      <h1>GRAVEYARD // FALLEN ROSTER</h1>
+      <div class="subtitle">Permadeath memorial of adventurers who fell in Palminera.</div>
+    </div>
+    <div class="nav-actions">
+      <button type="button" class="btn-refresh" id="btn-refresh">Refresh</button>
+      <a class="btn-link" href="./char-create.html">New Character</a>
+    </div>
+  </div>
+
+  <div id="status-banner">Loading fallen characters...</div>
+  <div id="graveyard-list" class="grave-list"></div>
+</div>
+
+<script>
+const API_BASE = 'https://palminera-api.trollwarlordpolo.workers.dev';
+const STORAGE_KEY = 'chant_deflect_active_char';
+const DEAD_STATUS = 'dead';
+
+function escapeHtml(value = '') {
+  return String(value)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+}
+
+function formatFallenDate(row) {
+  const raw = row.updated_at || row.died_at || row.created_at;
+  if (!raw) return 'Recorded in Palminera';
+  const parsed = new Date(raw);
+  return Number.isNaN(parsed.getTime()) ? String(raw) : parsed.toLocaleString();
+}
+
+function renderFallenCharacters(rows) {
+  const listEl = document.getElementById('graveyard-list');
+
+  if (!Array.isArray(rows) || rows.length === 0) {
+    listEl.innerHTML = '<div class="empty-state">No fallen characters recorded yet. The Graveyard is quiet.</div>';
+    return;
+  }
+
+  listEl.innerHTML = rows.map((row) => {
+    const name = escapeHtml(row.char_name || 'Unnamed');
+    const gender = escapeHtml(row.gender || 'Unknown');
+    const level = Number(row.level ?? 1);
+    const gold = Number(row.gold ?? 0);
+    const hp = row.max_hp ?? (row.hp_stat ? row.hp_stat * 10 : '?');
+    const str = row.str ?? '?';
+    const intStat = row.int_stat ?? row.int ?? '?';
+    const agi = row.agi ?? '?';
+    const sta = row.max_sta ?? (row.sta_stat ? 100 + row.sta_stat * 3 : '?');
+    const lck = row.lck ?? '?';
+    const when = escapeHtml(formatFallenDate(row));
+
+    return `
+      <article class="grave-card">
+        <div class="grave-top">
+          <div class="char-title">${name}</div>
+          <div class="char-meta">Lv. ${level} ${gender} · Fallen</div>
+        </div>
+        <div class="char-stats">
+          HP: ${hp} · STA: ${sta} · STR: ${str} · INT: ${intStat} · AGI: ${agi} · LCK: ${lck} · Gold: ${gold}
+        </div>
+        <div class="char-stats" style="margin-top:4px; color:#64748b;">
+          ${when}
+        </div>
+      </article>
+    `;
+  }).join('');
+}
+
+async function loadGraveyard() {
+  const banner = document.getElementById('status-banner');
+  const refreshBtn = document.getElementById('btn-refresh');
+
+  refreshBtn.disabled = true;
+  banner.style.color = '#7dd3fc';
+  banner.textContent = 'Querying Palminera Graveyard...';
+
+  try {
+    const res = await fetch(`${API_BASE}/api/characters?status=${encodeURIComponent(DEAD_STATUS)}`);
+    const data = await res.json().catch(() => null);
+
+    if (!res.ok) {
+      throw new Error(data?.message || data?.error || `Request failed (${res.status})`);
+    }
+
+    const rows = Array.isArray(data) ? data : [];
+    renderFallenCharacters(rows);
+    banner.style.color = '#94a3b8';
+    banner.textContent = `${rows.length} fallen character${rows.length === 1 ? '' : 's'} in Supabase.`;
+  } catch (err) {
+    banner.style.color = '#f87171';
+    banner.textContent = `Could not load Graveyard: ${err.message}`;
+    document.getElementById('graveyard-list').innerHTML =
+      '<div class="empty-state">Unable to reach palminera-api right now.</div>';
+  } finally {
+    refreshBtn.disabled = false;
+  }
+}
+
+// Call this from your game/combat permadeath handler when a character dies:
+async function markCharacterFallen(characterId) {
+  const res = await fetch(`${API_BASE}/api/characters/${encodeURIComponent(characterId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status: DEAD_STATUS })
+  });
+
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(data?.message || data?.error || `PATCH failed (${res.status})`);
+  }
+
+  try {
+    const cached = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+    if (cached && String(cached.id) === String(characterId)) {
+      localStorage.removeItem(STORAGE_KEY);
+    }
+  } catch (_) {}
+
+  return data;
+}
+
+document.getElementById('btn-refresh').addEventListener('click', loadGraveyard);
+loadGraveyard();
+</script>
+</body>
+</html>
