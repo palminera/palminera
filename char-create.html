@@ -33,7 +33,28 @@
   .subtitle {
     font-size: 0.8rem;
     color: #94a3b8;
-    margin-bottom: 18px;
+    margin-bottom: 14px;
+  }
+  .discord-bar {
+    background: #101520;
+    border: 1px solid #2e3a52;
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin-bottom: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    font-size: 0.8rem;
+  }
+  .discord-status {
+    color: #cbd5e1;
+  }
+  .discord-status.linked {
+    color: #4ade80;
+  }
+  .discord-status.error {
+    color: #f87171;
   }
   .identity-grid {
     display: grid;
@@ -202,6 +223,11 @@
   <h1>CHARACTER CREATION // PERMADEATH ROSTER</h1>
   <div class="subtitle">Once confirmed, this character is locked to your run. Fallen characters move to the Graveyard.</div>
 
+  <div class="discord-bar">
+    <div id="discord-status" class="discord-status">Verifying Discord identity...</div>
+    <button type="button" class="btn-secondary" id="btn-reauth-discord">Re-link Discord</button>
+  </div>
+
   <div class="identity-grid">
     <div>
       <label for="char-name">CHARACTER NAME</label>
@@ -240,6 +266,8 @@
 const STARTING_POINTS = 25;
 const STORAGE_KEY = 'chant_deflect_active_char';
 const API_BASE = 'https://palminera-api.trollwarlordpolo.workers.dev';
+const DISCORD_CLIENT_ID = '1579410765893341254';
+const REDIRECT_URI = 'https://palminera.github.io/palminera/char-create.html';
 
 const STAT_DEFS = [
   {
@@ -306,6 +334,67 @@ const STAT_DEFS = [
 ];
 
 let allocated = { hp: 0, str: 0, int: 0, agi: 0, sta: 0, lck: 0 };
+let verifiedDiscordId = null;
+
+function buildDiscordAuthUrl() {
+  const url = new URL('https://discord.com/oauth2/authorize');
+  url.searchParams.set('client_id', DISCORD_CLIENT_ID);
+  url.searchParams.set('response_type', 'code');
+  url.searchParams.set('scope', 'identify');
+  url.searchParams.set('redirect_uri', REDIRECT_URI);
+  return url.toString();
+}
+
+function setDiscordStatus(message, stateClass = '') {
+  const el = document.getElementById('discord-status');
+  el.textContent = message;
+  el.className = `discord-status ${stateClass}`.trim();
+}
+
+async function initDiscordAuth() {
+  const params = new URLSearchParams(window.location.search);
+  const code = params.get('code');
+  const oauthError = params.get('error');
+
+  if (oauthError) {
+    window.history.replaceState({}, '', REDIRECT_URI);
+    setDiscordStatus(`Discord authorization cancelled or denied (${oauthError}).`, 'error');
+    return;
+  }
+
+  if (code) {
+    setDiscordStatus('Exchanging Discord authorization code...');
+    try {
+      const res = await fetch(`${API_BASE}/api/auth/discord`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, redirectUri: REDIRECT_URI })
+      });
+      const data = await res.json().catch(() => ({}));
+      window.history.replaceState({}, '', REDIRECT_URI);
+
+      if (!res.ok || !data.discord_id) {
+        throw new Error(data?.error || `Auth exchange failed (${res.status})`);
+      }
+
+      verifiedDiscordId = String(data.discord_id);
+      const label = data.global_name || data.username || 'Discord Player';
+      setDiscordStatus(`Verified: ${label} (${verifiedDiscordId})`, 'linked');
+      return;
+    } catch (err) {
+      window.history.replaceState({}, '', REDIRECT_URI);
+      setDiscordStatus(`Discord sign-in failed: ${err.message}`, 'error');
+      return;
+    }
+  }
+
+  // Only auto-redirect when hosted on the registered GitHub Pages URL
+  if (window.location.href.startsWith(REDIRECT_URI)) {
+    window.location.href = buildDiscordAuthUrl();
+  } else {
+    setDiscordStatus('Open via GitHub Pages or click Re-link Discord to authenticate.');
+  }
+}
 
 function getSpent() {
   return Object.values(allocated).reduce((sum, n) => sum + n, 0);
@@ -379,6 +468,10 @@ async function postCharacterToApi(payload) {
   return Array.isArray(data) ? data[0] : data;
 }
 
+document.getElementById('btn-reauth-discord').addEventListener('click', () => {
+  window.location.href = buildDiscordAuthUrl();
+});
+
 document.getElementById('btn-reset').addEventListener('click', () => {
   allocated = { hp: 0, str: 0, int: 0, agi: 0, sta: 0, lck: 0 };
   document.getElementById('feedback').textContent = '';
@@ -399,10 +492,17 @@ document.getElementById('btn-confirm').addEventListener('click', async () => {
     return;
   }
 
+  if (!verifiedDiscordId) {
+    feedback.style.color = '#f87171';
+    feedback.textContent = 'Discord identity is not verified yet. Click Re-link Discord first.';
+    return;
+  }
+
   const hpStat = getStatValue('hp');
   const staStat = getStatValue('sta');
 
   const characterPayload = {
+    discord_id: verifiedDiscordId,
     char_name: name,
     gender,
     level: 1,
@@ -432,7 +532,7 @@ document.getElementById('btn-confirm').addEventListener('click', async () => {
 
     localStorage.setItem(STORAGE_KEY, JSON.stringify(activeRecord));
     feedback.style.color = '#4ade80';
-    feedback.textContent = `Character "${activeRecord.char_name}" saved to Supabase and cached locally.`;
+    feedback.textContent = `Character "${activeRecord.char_name}" saved with Discord ID ${verifiedDiscordId}.`;
     preview.style.display = 'block';
     preview.textContent = JSON.stringify(activeRecord, null, 2);
   } catch (err) {
@@ -446,6 +546,7 @@ document.getElementById('btn-confirm').addEventListener('click', async () => {
 });
 
 renderStats();
+initDiscordAuth();
 </script>
 </body>
 </html>
