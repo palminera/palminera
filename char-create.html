@@ -56,6 +56,21 @@
   .discord-status.error {
     color: #f87171;
   }
+  .reject-banner {
+    display: none;
+    background: rgba(127, 29, 29, 0.35);
+    border: 1px solid #ef4444;
+    border-left: 4px solid #f87171;
+    color: #fca5a5;
+    border-radius: 8px;
+    padding: 12px 14px;
+    margin-bottom: 16px;
+    font-size: 0.84rem;
+    line-height: 1.45;
+  }
+  .reject-banner.open {
+    display: block;
+  }
   .identity-grid {
     display: grid;
     grid-template-columns: 1.5fr 1fr;
@@ -81,6 +96,10 @@
   }
   input[type="text"]:focus, select:focus {
     border-color: #38bdf8;
+  }
+  input:disabled, select:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
   .pool-banner {
     background: #101520;
@@ -182,7 +201,8 @@
     font-size: 0.85rem;
     cursor: pointer;
   }
-  .btn-secondary:hover { background: #29334a; }
+  .btn-secondary:hover:not(:disabled) { background: #29334a; }
+  .btn-secondary:disabled { opacity: 0.45; cursor: not-allowed; }
   .btn-primary {
     background: #0284c7;
     color: #fff;
@@ -227,6 +247,8 @@
     <div id="discord-status" class="discord-status">Verifying Discord identity...</div>
     <button type="button" class="btn-secondary" id="btn-reauth-discord">Re-link Discord</button>
   </div>
+
+  <div id="reject-banner" class="reject-banner"></div>
 
   <div class="identity-grid">
     <div>
@@ -335,6 +357,47 @@ const STAT_DEFS = [
 
 let allocated = { hp: 0, str: 0, int: 0, agi: 0, sta: 0, lck: 0 };
 let verifiedDiscordId = null;
+let lockedByAliveChar = false;
+
+const rejectBanner = document.getElementById('reject-banner');
+const charNameInput = document.getElementById('char-name');
+const charGenderSelect = document.getElementById('char-gender');
+const resetBtn = document.getElementById('btn-reset');
+const confirmBtn = document.getElementById('btn-confirm');
+
+function applyFormLockState() {
+  charNameInput.disabled = lockedByAliveChar;
+  charGenderSelect.disabled = lockedByAliveChar;
+  resetBtn.disabled = lockedByAliveChar;
+  confirmBtn.disabled = lockedByAliveChar;
+  renderStats();
+}
+
+function setRejectedForAliveCharacter(existingChar) {
+  lockedByAliveChar = true;
+  const charLabel = existingChar?.char_name ? ` ("${existingChar.char_name}")` : '';
+  rejectBanner.textContent = `REJECTED: This Discord account already has an active character${charLabel} currently alive.`;
+  rejectBanner.classList.add('open');
+  applyFormLockState();
+}
+
+function clearAliveRejection() {
+  lockedByAliveChar = false;
+  rejectBanner.textContent = '';
+  rejectBanner.classList.remove('open');
+  applyFormLockState();
+}
+
+async function findExistingAliveCharacter(discordId) {
+  const res = await fetch(`${API_BASE}/api/characters`);
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !Array.isArray(data)) {
+    throw new Error(data?.error || `Failed to verify existing characters (${res.status})`);
+  }
+  return data.find(
+    (row) => String(row.discord_id || '') === String(discordId) && String(row.status || '').toLowerCase() === 'alive'
+  ) || null;
+}
 
 function buildDiscordAuthUrl() {
   const url = new URL('https://discord.com/oauth2/authorize');
@@ -380,6 +443,17 @@ async function initDiscordAuth() {
       verifiedDiscordId = String(data.discord_id);
       const label = data.global_name || data.username || 'Discord Player';
       setDiscordStatus(`Verified: ${label} (${verifiedDiscordId})`, 'linked');
+
+      try {
+        const aliveChar = await findExistingAliveCharacter(verifiedDiscordId);
+        if (aliveChar) {
+          setRejectedForAliveCharacter(aliveChar);
+        } else {
+          clearAliveRejection();
+        }
+      } catch (lookupErr) {
+        setDiscordStatus(`Verified: ${label} (${verifiedDiscordId}) — roster check warning: ${lookupErr.message}`, 'linked');
+      }
       return;
     } catch (err) {
       window.history.replaceState({}, '', REDIRECT_URI);
@@ -428,9 +502,9 @@ function renderStats() {
     row.innerHTML = `
       <div class="stat-name">${def.label}</div>
       <div class="stepper">
-        <button type="button" class="step-btn" data-key="${def.key}" data-dir="-1" ${allocated[def.key] <= 0 ? 'disabled' : ''}>-</button>
+        <button type="button" class="step-btn" data-key="${def.key}" data-dir="-1" ${lockedByAliveChar || allocated[def.key] <= 0 ? 'disabled' : ''}>-</button>
         <div class="stat-val">${val}</div>
-        <button type="button" class="step-btn" data-key="${def.key}" data-dir="1" ${left <= 0 ? 'disabled' : ''}>+</button>
+        <button type="button" class="step-btn" data-key="${def.key}" data-dir="1" ${lockedByAliveChar || left <= 0 ? 'disabled' : ''}>+</button>
       </div>
       <div class="stat-detail">
         <div>${def.describe(val)}</div>
@@ -442,6 +516,7 @@ function renderStats() {
 
   list.querySelectorAll('.step-btn').forEach(btn => {
     btn.addEventListener('click', () => {
+      if (lockedByAliveChar) return;
       const key = btn.dataset.key;
       const dir = Number(btn.dataset.dir);
       if (dir === -1 && allocated[key] > 0) {
@@ -472,19 +547,25 @@ document.getElementById('btn-reauth-discord').addEventListener('click', () => {
   window.location.href = buildDiscordAuthUrl();
 });
 
-document.getElementById('btn-reset').addEventListener('click', () => {
+resetBtn.addEventListener('click', () => {
+  if (lockedByAliveChar) return;
   allocated = { hp: 0, str: 0, int: 0, agi: 0, sta: 0, lck: 0 };
   document.getElementById('feedback').textContent = '';
   document.getElementById('payload-preview').style.display = 'none';
   renderStats();
 });
 
-document.getElementById('btn-confirm').addEventListener('click', async () => {
-  const name = document.getElementById('char-name').value.trim();
-  const gender = document.getElementById('char-gender').value;
+confirmBtn.addEventListener('click', async () => {
+  const name = charNameInput.value.trim();
+  const gender = charGenderSelect.value;
   const feedback = document.getElementById('feedback');
   const preview = document.getElementById('payload-preview');
-  const confirmBtn = document.getElementById('btn-confirm');
+
+  if (lockedByAliveChar) {
+    feedback.style.color = '#f87171';
+    feedback.textContent = rejectBanner.textContent;
+    return;
+  }
 
   if (!name) {
     feedback.style.color = '#f87171';
@@ -497,6 +578,20 @@ document.getElementById('btn-confirm').addEventListener('click', async () => {
     feedback.textContent = 'Discord identity is not verified yet. Click Re-link Discord first.';
     return;
   }
+
+  confirmBtn.disabled = true;
+  feedback.style.color = '#7dd3fc';
+  feedback.textContent = 'Checking active character status...';
+
+  try {
+    const aliveChar = await findExistingAliveCharacter(verifiedDiscordId);
+    if (aliveChar) {
+      setRejectedForAliveCharacter(aliveChar);
+      feedback.style.color = '#f87171';
+      feedback.textContent = rejectBanner.textContent;
+      return;
+    }
+  } catch (_) {}
 
   const hpStat = getStatValue('hp');
   const staStat = getStatValue('sta');
@@ -522,7 +617,6 @@ document.getElementById('btn-confirm').addEventListener('click', async () => {
     }
   };
 
-  confirmBtn.disabled = true;
   feedback.style.color = '#7dd3fc';
   feedback.textContent = `Sending "${name}" to Palminera...`;
 
@@ -535,13 +629,14 @@ document.getElementById('btn-confirm').addEventListener('click', async () => {
     feedback.textContent = `Character "${activeRecord.char_name}" saved with Discord ID ${verifiedDiscordId}.`;
     preview.style.display = 'block';
     preview.textContent = JSON.stringify(activeRecord, null, 2);
+    setRejectedForAliveCharacter(activeRecord);
   } catch (err) {
     feedback.style.color = '#f87171';
     feedback.textContent = `Could not save to server: ${err.message}`;
     preview.style.display = 'block';
     preview.textContent = JSON.stringify(characterPayload, null, 2);
   } finally {
-    confirmBtn.disabled = false;
+    confirmBtn.disabled = lockedByAliveChar;
   }
 });
 
