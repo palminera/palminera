@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Palminera — Tutorial 1 (Chant &amp; Word Combat)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0b0e14;
+    color: #e6e8ef;
+    font-family: 'Consolas', 'Courier New', monospace;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 14px;
+    user-select: none;
+  }
+  h1 { font-size: 1.15rem; letter-spacing: 1px; color: #7dd3fc; margin-bottom: 6px; }
+  #tutorial-banner {
+    width: 920px;
+    background: #121a29;
+    border: 1px solid #38bdf8;
+    border-radius: 8px;
+    padding: 9px 14px;
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    font-size: 0.82rem;
+  }
+  .step-pill {
+    background: #0f2942;
+    border: 1px solid #38bdf8;
+    color: #7dd3fc;
+    padding: 3px 9px;
+    border-radius: 4px;
+    font-weight: bold;
+    white-space: nowrap;
+  }
+  #hud {
+    width: 920px;
+    display: grid;
+    grid-template-columns: 1.15fr 1.2fr 1.15fr;
+    gap: 10px;
+    background: #151923;
+    border: 1px solid #2a3142;
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin-bottom: 8px;
+    font-size: 0.82rem;
+  }
+  .bar-wrap { background: #090b10; height: 11px; border-radius: 5px; overflow: hidden; margin-top: 3px; border: 1px solid #262c3a; }
+  .bar-fill { height: 100%; transition: width 0.08s linear; }
+  #hp-bar { background: #ef4444; }
+  #stam-bar { background: #38bdf8; }
+  #boss-hp-bar { background: #a855f7; }
+  #stun-bar { background: #f59e0b; }
+  canvas {
+    background: linear-gradient(180deg, #10141f 0%, #181e2d 80%, #0d1118 80%, #090c12 100%);
+    border: 1px solid #2e364a;
+    border-radius: 8px;
+    display: block;
+  }
+  #chant-bar {
+    width: 920px;
+    min-height: 34px;
+    margin-top: 8px;
+    padding: 5px 12px;
+    background: #131722;
+    border: 1px dashed #3b4663;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.82rem;
+  }
+  .chant-chip {
+    background: #1e293b;
+    border: 1px solid #38bdf8;
+    color: #7dd3fc;
+    padding: 2px 8px;
+    border-radius: 4px;
+  }
+  #controls {
+    width: 920px;
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  #cmd-input {
+    flex: 1;
+    background: #0f1219;
+    border: 2px solid #3b82f6;
+    color: #fff;
+    font-family: inherit;
+    font-size: 1.05rem;
+    padding: 9px 14px;
+    border-radius: 6px;
+    outline: none;
+  }
+  #cmd-input.stunned {
+    border-color: #ef4444;
+    background: #231115;
+    color: #fca5a5;
+  }
+  #cmd-input.rush-mode {
+    border-color: #22c55e;
+    background: #0e1f17;
+  }
+  button {
+    background: #1e2536;
+    color: #e2e8f0;
+    border: 1px solid #384461;
+    border-radius: 6px;
+    padding: 0 12px;
+    font-family: inherit;
+    cursor: pointer;
+    font-size: 0.8rem;
+  }
+  button:hover { background: #29334a; }
+  #quick-ref {
+    width: 920px;
+    margin-top: 6px;
+    font-size: 0.76rem;
+    color: #94a3b8;
+    display: flex;
+    justify-content: space-between;
+  }
+  #notebook-modal {
+    display: none;
+    position: fixed;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 560px;
+    background: #161b26;
+    border: 2px solid #facc15;
+    border-radius: 10px;
+    padding: 18px;
+    z-index: 20;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.85);
+  }
+  #notebook-modal h2 { color: #facc15; font-size: 0.98rem; margin-bottom: 8px; }
+  #notebook-modal ul { list-style: none; font-size: 0.81rem; line-height: 1.65; }
+  #notebook-modal li span { color: #38bdf8; font-weight: bold; }
+</style>
+</head>
+<body>
+
+<h1>PALMINERA // TUTORIAL 1 — CHANT FUSION &amp; WORD STUN</h1>
+
+<div id="tutorial-banner">
+  <span class="step-pill" id="tut-step-badge">TUTORIAL 1/3</span>
+  <span id="tut-instruction">Step 1: Type <b>attack</b> + Enter (or queue with <b>Shift+Enter</b> + <b>enhance</b>) to hit the Training Dummy.</span>
+</div>
+
+<div id="hud">
+  <div>
+    <div>HERO: <b id="hero-name">NOVICE</b> (<span id="hero-meta">Lv.1</span>)</div>
+    <div style="margin-top:3px;">HP: <span id="hp-txt">100/100</span></div>
+    <div class="bar-wrap"><div id="hp-bar" class="bar-fill" style="width:100%"></div></div>
+    <div style="margin-top:4px;">STAMINA: <span id="stam-txt">100/100</span></div>
+    <div class="bar-wrap"><div id="stam-bar" class="bar-fill" style="width:100%"></div></div>
+  </div>
+  <div>
+    <div>STATE: <span id="phase-txt" style="color:#7dd3fc;">TRAINING</span> | GOLD: <span id="gold-txt">0</span>g</div>
+    <div style="margin-top:5px; color:#e2e8f0; min-height:34px;" id="status-log">
+      Local session only. No cloud sync or preset test stats.
+    </div>
+  </div>
+  <div>
+    <div>TARGET: <span id="boss-name">TRAINING DUMMY</span> <span id="boss-aff" style="color:#fb923c;">[NEUTRAL]</span></div>
+    <div style="margin-top:3px;">TARGET HP: <span id="boss-hp-txt">600/600</span></div>
+    <div class="bar-wrap"><div id="boss-hp-bar" class="bar-fill" style="width:100%"></div></div>
+    <div style="margin-top:4px;"><span id="stun-label">STUN BUILDUP:</span> <span id="stun-txt">0%</span></div>
+    <div class="bar-wrap"><div id="stun-bar" class="bar-fill" style="width:0%"></div></div>
+  </div>
+</div>
+
+<canvas id="game" width="920" height="340"></canvas>
+
+<div id="chant-bar">
+  <div style="display:flex; align-items:center; gap:8px;">
+    <span style="color:#64748b;">CHANT QUEUE (Shift+Enter | Max 2):</span>
+    <div id="chant-slots" style="display:flex; gap:6px;"></div>
+  </div>
+  <span style="color:#94a3b8;">Basic: <b>attack</b> | <b>dodge</b> | <b>fireball</b> | <b>frostnova</b> | <b>enhance</b> | <b>heal</b></span>
+</div>
+
+<div id="controls">
+  <input id="cmd-input" type="text" placeholder="Type command + Enter (or type falling words during Word Stun)..." autocomplete="off" autofocus />
+  <button id="btn-aff">Toggle Fire Target</button>
+  <button id="btn-notebook">Notes</button>
+  <button id="btn-reset">Reset Drill</button>
+</div>
+
+<div id="quick-ref">
+  <span>Evade: <b>dodge</b> (Low &amp; Mid orbs; High orbs clip)</span>
+  <span>Chant Fusion: <b>Shift+Enter</b> to queue chants, then <b>Enter</b> to unleash</span>
+</div>
+
+<div id="notebook-modal">
+  <h2>TUTORIAL FIELD NOTES</h2>
+  <ul>
+    <li><span>attack</span> — Basic physical strike. Builds Stun Buildup on the target.</li>
+    <li><span>dodge</span> — Quick evasion (14 Stam). Avoids Low &amp; Mid orbs; High orbs still clip.</li>
+    <li><span>fireball / frostnova</span> — Elemental chants. Fire target absorbs Fire; Frost slows orb speed.</li>
+    <li><span>enhance</span> — Queue with <b>Shift+Enter</b> before an attack/spell to boost power (2.0x).</li>
+    <li><span>heal</span> — Restores HP (22 Stam).</li>
+    <li><span>Word Stun</span> — When Stun Buildup hits 100%, type falling words directly (no Enter) to extend stun.</li>
+  </ul>
+  <div style="margin-top:12px; text-align:right;">
+    <button onclick="document.getElementById('notebook-modal').style.display='none'">Close</button>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const input = document.getElementById('cmd-input');
+
+const STORAGE_KEY = 'chant_deflect_active_char';
+
+function loadLocalCharacter() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function createFreshHero() {
+  const saved = loadLocalCharacter();
+  const baseHp = Number(saved?.max_hp) || 100;
+  const baseStam = Number(saved?.max_sta) || 100;
+  return {
+    name: saved?.char_name || 'NOVICE',
+    level: Number(saved?.level) || 1,
+    str: Number(saved?.str) || 0,
+    int: Number(saved?.int_stat ?? saved?.int) || 0,
+    agi: Number(saved?.agi) || 0,
+    sta: Number(saved?.sta_stat ?? saved?.sta) || 0,
+    lck: Number(saved?.lck) || 0,
+    hp: baseHp,
+    maxHp: baseHp,
+    stam: baseStam,
+    maxStam: baseStam,
+    gold: Number(saved?.gold) || 0,
+    dodgeTimer: 0,
+    selfStunTimer: 0,
+    slashAnim: 0,
+    slashColor: '#38bdf8',
+    chantQueue: []
+  };
+}
+
+let hero = createFreshHero();
+
+const state = {
+  mode: 'combat', // 'combat' | 'rush'
+  tutorialStep: 1,
+  hitstop: 0,
+  shake: 0,
+  rushTimer: 12.0,
+  rushWordsCleared: 0,
+  fallingWords: [],
+  lockedWordId: null,
+  wordIdCounter: 1,
+  target: {
+    name: 'TRAINING DUMMY',
+    fireAffinity: false,
+    hp: 600,
+    maxHp: 600,
+    stunBuildup: 0,
+    stunTimer: 0,
+    slowTimer: 0,
+    telegraphTimer: 0,
+    telegraphText: '',
+    telegraphColor: '#facc15',
+    stringQueue: [],
+    nextPatternTimer: 1.8,
+    patternIndex: 0
+  },
+  orbs: [],
+  sparks: [],
+  floats: []
+};
+
+const PLAYER_X = 140;
+const TARGET_X = 770;
+const GROUND_Y = 275;
+
+const LANES = {
+  high: GROUND_Y - 82,
+  mid:  GROUND_Y - 48,
+  low:  GROUND_Y - 16
+};
+
+const WORD_POOL = [
+  'chant','spell','focus','guard','dodge','flame','frost','spark','blade','swift',
+  'pulse','glyph','ember','vigor','shade','crest','storm','valor','solar','lunar',
+  'prism','nexus','vital','surge','wrath','crown','steel','quick','sharp','flash'
+];
+
+const DRILL_PATTERNS = [
+  {
+    name: 'LOW SWEEP',
+    color: '#38bdf8',
+    shots: [{ delay: 0.0, lane: 'low', speed: 220, dmg: 16 }]
+  },
+  {
+    name: 'MID & HIGH VOLLEY',
+    color: '#ef4444',
+    shots: [
+      { delay: 0.0, lane: 'mid', speed: 225, dmg: 16 },
+      { delay: 1.1, lane: 'high', speed: 235, dmg: 18 }
+    ]
+  }
+];
+
+const SKILLS = {
+  attack:    { type: 'phys',  base: 24, stam: 0,  stunGain: 35, color: '#e2e8f0' },
+  dodge:     { type: 'dodge', base: 0,  stam: 14, stunGain: 0,  color: '#38bdf8' },
+  heal:      { type: 'heal',  base: 30, stam: 22, stunGain: 0,  color: '#4ade80' },
+  fireball:  { type: 'spell', elem: 'fire', base: 34, stam: 18, stunGain: 20, color: '#fb923c' },
+  frostnova: { type: 'spell', elem: 'ice',  base: 28, stam: 20, stunGain: 25, color: '#60a5fa' },
+  enhance:   { type: 'mod',   mult: 2.0, stam: 12, stunGain: 15, color: '#facc15' }
+};
+
+function syncHeroHudHeader() {
+  document.getElementById('hero-name').textContent = hero.name;
+  document.getElementById('hero-meta').textContent =
+    `Lv.${hero.level} · STR ${hero.str} INT ${hero.int} AGI ${hero.agi}`;
+}
+
+function advanceTutorialStep(step) {
+  if (step <= state.tutorialStep) return;
+  state.tutorialStep = step;
+  const badge = document.getElementById('tut-step-badge');
+  const instr = document.getElementById('tut-instruction');
+
+  if (step === 2) {
+    badge.textContent = 'TUTORIAL 2/3';
+    instr.innerHTML = 'Step 2: Type <b>dodge</b> + Enter as a Low/Mid orb nears you (watch out for High orbs).';
+  } else if (step === 3) {
+    badge.textContent = 'TUTORIAL 3/3';
+    instr.innerHTML = 'Step 3: Fill <b>STUN BUILDUP to 100%</b> to trigger Word Stun, then type falling words directly.';
+  }
+}
+
+function addFloat(x, y, text, color = '#fff') {
+  state.floats.push({ x, y, text, color, life: 1.1 });
+}
+
+function spawnSparks(x, y, color, count = 12) {
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const spd = 75 + Math.random() * 200;
+    state.sparks.push({ x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, color, life: 0.35 + Math.random() * 0.15 });
+  }
+}
+
+function setLog(msg) {
+  document.getElementById('status-log').textContent = msg;
+}
+
+function renderChantBuffer() {
+  const wrap = document.getElementById('chant-slots');
+  wrap.innerHTML = '';
+  hero.chantQueue.forEach(c => {
+    const el = document.createElement('span');
+    el.className = 'chant-chip';
+    el.textContent = c;
+    wrap.appendChild(el);
+  });
+}
+
+function addStunBuildup(amount) {
+  if (state.target.stunTimer > 0 || state.mode === 'rush') return;
+  state.target.stunBuildup = Math.min(100, state.target.stunBuildup + amount);
+  if (state.target.stunBuildup >= 100) {
+    state.target.stunBuildup = 0;
+    startWordStun();
+  }
+}
+
+function dealTargetDamage(rawDmg, color, label, elem = 'none') {
+  if (elem === 'fire' && state.target.fireAffinity) {
+    const healAmt = Math.round(rawDmg);
+    state.target.hp = Math.min(state.target.maxHp, state.target.hp + healAmt);
+    addFloat(TARGET_X - 30, 125, `ABSORBED +${healAmt} HP!`, '#4ade80');
+    setLog('Target has FIRE affinity — Fireball healed it instead!');
+    return;
+  }
+
+  const stunMult = state.target.stunTimer > 0 ? 1.8 : 1.0;
+  const dmg = Math.max(1, Math.round(rawDmg * stunMult));
+  state.target.hp = Math.max(0, state.target.hp - dmg);
+  state.slashAnim = 0.22;
+  state.slashColor = color;
+  state.shake = dmg > 70 ? 8 : 3;
+  addFloat(
+    TARGET_X - 30,
+    120,
+    `${label} -${dmg}${stunMult > 1 ? ' [STUNNED]' : ''}`,
+    color
+  );
+  if (state.target.hp === 0) {
+    state.orbs = [];
+    state.target.stringQueue = [];
+    setLog('Dummy down! Click Reset Drill to repeat the tutorial.');
+  }
+}
+
+function startWordStun() {
+  state.mode = 'rush';
+  state.rushTimer = 12.0;
+  state.rushWordsCleared = 0;
+  state.fallingWords = [];
+  state.lockedWordId = null;
+  state.orbs = [];
+  state.target.stringQueue = [];
+  input.value = '';
+  input.classList.remove('stunned');
+  input.classList.add('rush-mode');
+  input.placeholder = 'WORD STUN ACTIVE — Type falling words directly (no Enter)!';
+  spawnSparks(TARGET_X, GROUND_Y - 75, '#22c55e', 20);
+  setLog('WORD STUN TRIGGERED! Type falling words to add +0.35s stun each.');
+  spawnFallingWord();
+}
+
+function spawnFallingWord() {
+  const word = WORD_POOL[Math.floor(Math.random() * WORD_POOL.length)];
+  const x = 260 + Math.random() * 400;
+  state.fallingWords.push({
+    id: state.wordIdCounter++,
+    word,
+    typed: 0,
+    x,
+    y: 26,
+    speed: 44 + Math.random() * 14
+  });
+}
+
+function endWordStun() {
+  state.mode = 'combat';
+  const bonus = Math.min(5.0, state.rushWordsCleared * 0.35);
+  state.target.stunTimer = 4.0 + bonus;
+  state.fallingWords = [];
+  state.lockedWordId = null;
+  input.value = '';
+  input.classList.remove('rush-mode');
+  input.placeholder = 'Type command + Enter...';
+  setLog(`Word Stun finished (${state.rushWordsCleared} words)! Target stunned for ${state.target.stunTimer.toFixed(1)}s.`);
+}
+
+input.addEventListener('input', () => {
+  if (state.mode !== 'rush') return;
+  const typedText = input.value.toLowerCase();
+  if (!typedText) return;
+  const ch = typedText[typedText.length - 1];
+  input.value = '';
+  if (!/^[a-z]$/.test(ch)) return;
+
+  let target = state.fallingWords.find(w => w.id === state.lockedWordId);
+  if (!target) {
+    const candidates = state.fallingWords
+      .filter(w => w.typed === 0 && w.word[0] === ch)
+      .sort((a, b) => b.y - a.y);
+    if (candidates.length > 0) {
+      target = candidates[0];
+      state.lockedWordId = target.id;
+      target.typed = 1;
+    }
+    return;
+  }
+
+  if (target.word[target.typed] === ch) {
+    target.typed++;
+    if (target.typed >= target.word.length) {
+      state.rushWordsCleared++;
+      spawnSparks(target.x + 16, target.y, '#22c55e', 10);
+      addFloat(target.x, target.y - 10, '+0.35s STUN!', '#4ade80');
+      state.fallingWords = state.fallingWords.filter(w => w.id !== target.id);
+      state.lockedWordId = null;
+      if (state.fallingWords.length < 2) spawnFallingWord();
+    }
+  } else {
+    addFloat(target.x, target.y - 12, 'MISS!', '#ef4444');
+  }
+});
+
+function executeSingle(rawInput) {
+  const key = rawInput.trim().toLowerCase();
+  const sk = SKILLS[key];
+  if (!sk) {
+    setLog(`Unknown command "${rawInput}". Try attack, dodge, fireball, frostnova, enhance, or heal.`);
+    return;
+  }
+
+  if (hero.stam < sk.stam) {
+    setLog(`Not enough Stamina for ${key} (${sk.stam} needed).`);
+    return;
+  }
+  hero.stam -= sk.stam;
+
+  if (key === 'dodge') {
+    hero.dodgeTimer = 0.65;
+    addFloat(PLAYER_X, 145, 'DODGE', '#38bdf8');
+    setLog('Dodged! Safe against Low & Mid orbs; High orbs still clip.');
+    advanceTutorialStep(3);
+    return;
+  }
+
+  if (sk.type === 'heal') {
+    const healed = Math.round(sk.base + hero.int * 0.8);
+    hero.hp = Math.min(hero.maxHp, hero.hp + healed);
+    addFloat(PLAYER_X, 138, `+${healed} HP`, '#4ade80');
+    setLog(`Recovered +${healed} HP.`);
+    return;
+  }
+
+  if (sk.type === 'phys') {
+    const dmg = sk.base * (1 + hero.str * 0.04);
+    dealTargetDamage(dmg, sk.color, 'ATTACK');
+    addStunBuildup(sk.stunGain);
+    setLog(`Attacked! Stun Buildup: ${Math.round(state.target.stunBuildup)}%.`);
+    advanceTutorialStep(2);
+  } else if (sk.type === 'spell') {
+    if (sk.elem === 'ice') {
+      state.target.slowTimer = 4.5;
+      setLog('Frostnova slowed incoming orbs!');
+    } else {
+      setLog(`Cast ${key}!`);
+    }
+    const dmg = sk.base * (1 + hero.int * 0.05);
+    dealTargetDamage(dmg, sk.color, key.toUpperCase(), sk.elem);
+    addStunBuildup(sk.stunGain);
+    advanceTutorialStep(2);
+  } else if (sk.type === 'mod') {
+    setLog(`Queue ${key} with Shift + Enter before an attack or spell!`);
+  }
+}
+
+function executeFusion(chain) {
+  let totalBase = 0;
+  let totalStam = 0;
+  let totalStun = 0;
+  let mult = 1.0;
+  let hasFire = false;
+  let hasIce = false;
+
+  for (const raw of chain) {
+    const key = raw.trim().toLowerCase();
+    const sk = SKILLS[key];
+    if (!sk || sk.type === 'dodge' || sk.type === 'heal') {
+      hero.chantQueue = [];
+      renderChantBuffer();
+      return setLog(`Fusion cancelled: "${raw}" cannot be fused.`);
+    }
+    totalStam += sk.stam;
+    totalStun += sk.stunGain;
+    if (sk.type === 'mod') mult *= sk.mult;
+    else totalBase += sk.base;
+    if (sk.elem === 'fire') hasFire = true;
+    if (sk.elem === 'ice') hasIce = true;
+  }
+
+  hero.chantQueue = [];
+  renderChantBuffer();
+
+  if (totalBase === 0) return setLog('Queue an attack or spell after enhance before pressing Enter.');
+  if (hero.stam < totalStam) return setLog(`Not enough Stamina for fusion (${totalStam} needed).`);
+  hero.stam -= totalStam;
+
+  if (hasIce) state.target.slowTimer = 4.5;
+  const comboBonus = (hasFire && hasIce) ? 1.3 : 1.0;
+  const scale = 1 + (hero.str + hero.int) * 0.025;
+  const finalDmg = totalBase * mult * comboBonus * scale;
+  const elemTag = (hasFire && !hasIce) ? 'fire' : 'none';
+
+  dealTargetDamage(finalDmg, '#f472b6', `CHANT x${(mult * comboBonus).toFixed(1)}`, elemTag);
+  addStunBuildup(totalStun);
+  setLog(`Unleashed chant chain: ${chain.join(' + ')}`);
+  advanceTutorialStep(2);
+}
+
+input.addEventListener('keydown', (e) => {
+  if (hero.selfStunTimer > 0) {
+    e.preventDefault();
+    return;
+  }
+  if (state.mode === 'rush') return;
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+
+  const val = input.value.trim();
+  input.value = '';
+  if (!val) return;
+
+  if (e.shiftKey) {
+    if (hero.chantQueue.length >= 2) {
+      return setLog('Max 2 queued chants in Tutorial 1. Press Enter to cast.');
+    }
+    hero.chantQueue.push(val);
+    renderChantBuffer();
+    setLog(`Queued: ${hero.chantQueue.join(' + ')} (${hero.chantQueue.length}/2)`);
+  } else if (hero.chantQueue.length > 0) {
+    executeFusion([...hero.chantQueue, val]);
+  } else {
+    executeSingle(val);
+  }
+});
+
+document.getElementById('btn-aff').addEventListener('click', () => {
+  state.target.fireAffinity = !state.target.fireAffinity;
+  const el = document.getElementById('boss-aff');
+  el.textContent = state.target.fireAffinity ? '[FIRE AFFINITY]' : '[NEUTRAL]';
+  el.style.color = state.target.fireAffinity ? '#ef4444' : '#fb923c';
+  setLog(state.target.fireAffinity
+    ? 'Target is now FIRE affinity (Fireball heals it).'
+    : 'Target returned to NEUTRAL affinity.');
+  input.focus();
+});
+
+document.getElementById('btn-notebook').addEventListener('click', () => {
+  document.getElementById('notebook-modal').style.display = 'block';
+  input.focus();
+});
+
+document.getElementById('btn-reset').addEventListener('click', () => {
+  hero = createFreshHero();
+  syncHeroHudHeader();
+  state.mode = 'combat';
+  state.tutorialStep = 1;
+  state.target.hp = state.target.maxHp;
+  state.target.stunBuildup = 0;
+  state.target.stunTimer = 0;
+  state.target.slowTimer = 0;
+  state.target.stringQueue = [];
+  state.target.nextPatternTimer = 1.8;
+  state.orbs = [];
+  state.fallingWords = [];
+  hero.chantQueue = [];
+  renderChantBuffer();
+  input.classList.remove('stunned', 'rush-mode');
+  document.getElementById('tut-step-badge').textContent = 'TUTORIAL 1/3';
+  document.getElementById('tut-instruction').innerHTML =
+    'Step 1: Type <b>attack</b> + Enter (or queue with <b>Shift+Enter</b> + <b>enhance</b>) to hit the Training Dummy.';
+  setLog('Drill reset locally.');
+  input.focus();
+});
+
+let lastTime = performance.now();
+function loop(now) {
+  const rawDt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  if (state.hitstop > 0) {
+    state.hitstop -= rawDt;
+    requestAnimationFrame(loop);
+    return;
+  }
+  const dt = rawDt;
+
+  hero.stam = Math.min(hero.maxStam, hero.stam + 10 * dt);
+  if (hero.dodgeTimer > 0) hero.dodgeTimer -= dt;
+  if (hero.slashAnim > 0) hero.slashAnim -= dt;
+  if (state.shake > 0) state.shake = Math.max(0, state.shake - 30 * dt);
+
+  if (state.mode === 'rush') {
+    state.rushTimer -= dt;
+    if (Math.random() < 1.4 * dt && state.fallingWords.length < 3) {
+      spawnFallingWord();
+    }
+    for (let i = state.fallingWords.length - 1; i >= 0; i--) {
+      const w = state.fallingWords[i];
+      w.y += w.speed * dt;
+      if (w.y >= GROUND_Y - 10) {
+        if (state.lockedWordId === w.id) state.lockedWordId = null;
+        state.fallingWords.splice(i, 1);
+      }
+    }
+    if (state.rushTimer <= 0) endWordStun();
+  }
+
+  if (state.mode === 'combat' && state.target.hp > 0) {
+    if (state.target.slowTimer > 0) state.target.slowTimer -= dt;
+    if (state.target.stunTimer > 0) {
+      state.target.stunTimer -= dt;
+    } else {
+      if (state.target.stunBuildup > 0) {
+        state.target.stunBuildup = Math.max(0, state.target.stunBuildup - 1.2 * dt);
+      }
+      if (state.target.stringQueue.length === 0 && state.orbs.length === 0) {
+        state.target.nextPatternTimer -= dt;
+        if (state.target.nextPatternTimer <= 0) {
+          const pat = DRILL_PATTERNS[state.target.patternIndex % DRILL_PATTERNS.length];
+          state.target.patternIndex++;
+          state.target.telegraphTimer = 0.8;
+          state.target.telegraphText = pat.name;
+          state.target.telegraphColor = pat.color;
+          state.target.stringQueue = pat.shots.map(s => ({ ...s, timer: s.delay + 0.6 }));
+          state.target.nextPatternTimer = 2.6;
+        }
+      }
+      if (state.target.telegraphTimer > 0) state.target.telegraphTimer -= dt;
+
+      const speedMult = state.target.slowTimer > 0 ? 0.68 : 1.0;
+      for (let i = state.target.stringQueue.length - 1; i >= 0; i--) {
+        const s = state.target.stringQueue[i];
+        s.timer -= dt;
+        if (s.timer <= 0) {
+          state.orbs.push({
+            x: TARGET_X - 35,
+            y: LANES[s.lane],
+            lane: s.lane,
+            speed: s.speed * speedMult,
+            dmg: s.dmg
+          });
+          state.target.stringQueue.splice(i, 1);
+        }
+      }
+    }
+  }
+
+  for (let i = state.orbs.length - 1; i >= 0; i--) {
+    const o = state.orbs[i];
+    o.x -= o.speed * dt;
+    if (o.x <= PLAYER_X + 12) {
+      state.orbs.splice(i, 1);
+      const dodged = hero.dodgeTimer > 0 && o.lane !== 'high';
+      if (dodged) {
+        addFloat(PLAYER_X, 145, 'EVADED!', '#38bdf8');
+      } else {
+        hero.hp = Math.max(0, hero.hp - o.dmg);
+        state.shake = 6;
+        const why = (hero.dodgeTimer > 0 && o.lane === 'high') ? 'CLIPPED BY HIGH ORB!' : `-${o.dmg} HP`;
+        addFloat(PLAYER_X - 10, 145, why, '#ef4444');
+        if (hero.hp === 0) setLog('Downed! Click Reset Drill to try again.');
+      }
+    }
+  }
+
+  for (let i = state.sparks.length - 1; i >= 0; i--) {
+    const s = state.sparks[i];
+    s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
+    if (s.life <= 0) state.sparks.splice(i, 1);
+  }
+  for (let i = state.floats.length - 1; i >= 0; i--) {
+    state.floats[i].y -= 28 * dt; state.floats[i].life -= dt;
+    if (state.floats[i].life <= 0) state.floats.splice(i, 1);
+  }
+
+  ctx.save();
+  if (state.shake > 0) {
+    ctx.translate((Math.random() - 0.5) * state.shake, (Math.random() - 0.5) * state.shake);
+  }
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+  ctx.lineWidth = 1;
+  Object.entries(LANES).forEach(([name, y]) => {
+    ctx.beginPath(); ctx.moveTo(190, y); ctx.lineTo(TARGET_X - 40, y); ctx.stroke();
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.35)';
+    ctx.font = '10px Consolas';
+    ctx.fillText(name.toUpperCase(), 265, y - 4);
+  });
+
+  const px = hero.dodgeTimer > 0 ? PLAYER_X - 18 : PLAYER_X;
+  const crouch = hero.dodgeTimer > 0 ? 14 : 0;
+  ctx.strokeStyle = hero.dodgeTimer > 0 ? '#38bdf8' : '#f8fafc';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(px, GROUND_Y - 72 + crouch, 12, 0, Math.PI * 2);
+  ctx.moveTo(px, GROUND_Y - 60 + crouch); ctx.lineTo(px, GROUND_Y - 25);
+  ctx.moveTo(px, GROUND_Y - 50 + crouch); ctx.lineTo(px + 22, GROUND_Y - 42 + crouch);
+  ctx.moveTo(px, GROUND_Y - 25); ctx.lineTo(px - 12, GROUND_Y);
+  ctx.moveTo(px, GROUND_Y - 25); ctx.lineTo(px + 12, GROUND_Y);
+  ctx.stroke();
+
+  if (hero.slashAnim > 0) {
+    ctx.strokeStyle = hero.slashColor;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(TARGET_X - 10, GROUND_Y - 55, 68, -0.8, 0.9);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = state.target.stunTimer > 0 ? '#f97316' : (state.target.fireAffinity ? '#dc2626' : '#7e22ce');
+  ctx.beginPath();
+  ctx.arc(TARGET_X, GROUND_Y - 75, 38, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#0b0e14';
+  ctx.fillRect(TARGET_X - 18, GROUND_Y - 82, 10, 6);
+
+  if (state.target.telegraphTimer > 0) {
+    ctx.fillStyle = state.target.telegraphColor;
+    ctx.font = 'bold 13px Consolas';
+    ctx.fillText(`! ${state.target.telegraphText} !`, TARGET_X - 75, GROUND_Y - 126);
+  } else if (state.target.stunTimer > 0) {
+    ctx.fillStyle = '#f97316';
+    ctx.font = 'bold 13px Consolas';
+    ctx.fillText(`STUNNED (${state.target.stunTimer.toFixed(1)}s)`, TARGET_X - 65, GROUND_Y - 126);
+  }
+
+  state.orbs.forEach(o => {
+    ctx.fillStyle = o.lane === 'low' ? '#38bdf8' : '#ef4444';
+    ctx.beginPath();
+    ctx.arc(o.x, o.y, 11, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  if (state.mode === 'rush') {
+    ctx.fillStyle = 'rgba(11, 14, 20, 0.72)';
+    ctx.fillRect(210, 10, 500, GROUND_Y - 15);
+    ctx.strokeStyle = '#22c55e';
+    ctx.strokeRect(210, 10, 500, GROUND_Y - 15);
+
+    state.fallingWords.forEach(w => {
+      const locked = w.id === state.lockedWordId;
+      ctx.font = 'bold 18px Consolas';
+      const done = w.word.slice(0, w.typed);
+      const rest = w.word.slice(w.typed);
+
+      ctx.fillStyle = locked ? '#1e293b' : '#111827';
+      ctx.fillRect(w.x - 6, w.y - 18, w.word.length * 12 + 12, 24);
+      if (locked) {
+        ctx.strokeStyle = '#22c55e';
+        ctx.strokeRect(w.x - 6, w.y - 18, w.word.length * 12 + 12, 24);
+      }
+
+      ctx.fillStyle = '#22c55e';
+      ctx.fillText(done, w.x, w.y);
+      ctx.fillStyle = locked ? '#ffffff' : '#cbd5e1';
+      ctx.fillText(rest, w.x + done.length * 11, w.y);
+    });
+  }
+
+  state.sparks.forEach(s => {
+    ctx.fillStyle = s.color; ctx.fillRect(s.x, s.y, 3, 3);
+  });
+  state.floats.forEach(f => {
+    ctx.fillStyle = f.color; ctx.font = 'bold 13px Consolas'; ctx.fillText(f.text, f.x, f.y);
+  });
+  ctx.restore();
+
+  document.getElementById('hp-txt').textContent = `${hero.hp}/${hero.maxHp}`;
+  document.getElementById('hp-bar').style.width = `${(hero.hp / hero.maxHp) * 100}%`;
+  document.getElementById('stam-txt').textContent = `${Math.floor(hero.stam)}/${hero.maxStam}`;
+  document.getElementById('stam-bar').style.width = `${(hero.stam / hero.maxStam) * 100}%`;
+  document.getElementById('gold-txt').textContent = hero.gold;
+  document.getElementById('boss-hp-txt').textContent = `${state.target.hp}/${state.target.maxHp}`;
+  document.getElementById('boss-hp-bar').style.width = `${(state.target.hp / state.target.maxHp) * 100}%`;
+
+  if (state.mode === 'rush') {
+    document.getElementById('phase-txt').textContent = `WORD STUN (${state.rushTimer.toFixed(1)}s)`;
+    document.getElementById('phase-txt').style.color = '#22c55e';
+    document.getElementById('stun-label').textContent = 'STUN BONUS:';
+    document.getElementById('stun-txt').textContent = `+${(state.rushWordsCleared * 0.35).toFixed(2)}s (${state.rushWordsCleared} words)`;
+    document.getElementById('stun-bar').style.width = `${(state.rushTimer / 12) * 100}%`;
+  } else {
+    document.getElementById('phase-txt').textContent = 'TRAINING';
+    document.getElementById('phase-txt').style.color = '#7dd3fc';
+    document.getElementById('stun-label').textContent = 'STUN BUILDUP:';
+    document.getElementById('stun-txt').textContent = `${Math.round(state.target.stunBuildup)}%`;
+    document.getElementById('stun-bar').style.width = `${state.target.stunBuildup}%`;
+  }
+
+  requestAnimationFrame(loop);
+}
+
+syncHeroHudHeader();
+renderChantBuffer();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
