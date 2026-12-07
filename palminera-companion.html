@@ -12,7 +12,7 @@
       font-family: Consolas, "Courier New", monospace;
       padding: 14px;
     }
-    .shell { max-width: 800px; margin: 0 auto; display: grid; gap: 12px; }
+    .shell { max-width: 820px; margin: 0 auto; display: grid; gap: 12px; }
     .panel {
       background: #121722;
       border: 1px solid #263044;
@@ -35,6 +35,12 @@
     button { cursor: pointer; }
     button:hover:not(:disabled) { border-color: #7dd3fc; }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary {
+      background: #1d4ed8;
+      border-color: #3b82f6;
+      color: #fff;
+      font-weight: bold;
+    }
     .stats-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
@@ -58,15 +64,51 @@
       border-radius: 6px;
       font-size: 0.8rem;
     }
+    .stage-wrap {
+      position: relative;
+      margin-top: 8px;
+    }
     canvas {
       width: 100%;
-      height: 270px;
+      height: 440px;
       background: #090c12;
       border: 1px solid #263044;
       border-radius: 6px;
       display: block;
-      margin-top: 8px;
     }
+    .death-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(7, 10, 16, 0.88);
+      border: 1px solid #334155;
+      border-radius: 6px;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .death-overlay.open { display: flex; }
+    .death-card {
+      background: #121722;
+      border: 1px solid #475569;
+      border-radius: 8px;
+      padding: 18px 20px;
+      max-width: 380px;
+      width: 100%;
+      text-align: center;
+      display: grid;
+      gap: 10px;
+    }
+    .death-title { font-size: 1.15rem; color: #f87171; font-weight: bold; }
+    .death-stats {
+      background: #0d121b;
+      border: 1px solid #1e293b;
+      border-radius: 6px;
+      padding: 10px;
+      font-size: 0.84rem;
+      line-height: 1.5;
+    }
+    .reward-highlight { color: #4ade80; font-weight: bold; font-size: 0.96rem; }
     .muted { color: #94a3b8; font-size: 0.78rem; }
     .warn { color: #fbbf24; font-size: 0.78rem; }
   </style>
@@ -106,32 +148,48 @@
 
     <div class="panel">
       <div class="row">
-        <h2>SURVIVAL PIANO TILES — LOCKED 150 BPM</h2>
+        <h2>SURVIVAL 4K PIANO — 150 BPM LOOP RAMP</h2>
         <div class="controls">
           <label class="muted">Offset ms <input id="offset-input" type="number" value="0" min="-250" max="250" style="width:72px;" /></label>
           <button id="btn-survival-toggle" disabled>Start Survival</button>
         </div>
       </div>
       <div class="row" style="margin-top:6px;">
-        <div class="muted" id="survival-hud">Hits: 0 | Rate: 1.00x (150 BPM) | Pending: +0 XP, +0g</div>
-        <div class="muted">Keys: D F J K • Do not miss or press wrong lane</div>
+        <div class="muted" id="survival-hud">Loop: 1 (1.00x • 150 BPM) | Hits: 0 | Rewards: +0 XP, +0g</div>
+        <div class="muted">Keys: D F J K • Speed &amp; pitch rise each song loop</div>
       </div>
-      <canvas id="tiles-canvas" width="770" height="270"></canvas>
+
+      <div class="stage-wrap">
+        <canvas id="tiles-canvas" width="790" height="440"></canvas>
+        <div class="death-overlay" id="death-overlay">
+          <div class="death-card">
+            <div class="death-title" id="death-title">RUN OVER</div>
+            <div class="muted" id="death-reason">Missed a note</div>
+            <div class="death-stats" id="death-stats">
+              Loop Reached: 1 (1.00x)<br />
+              Tiles Hit: 0<br />
+              <span class="reward-highlight" id="death-reward">+0 XP • +0 Gold</span>
+            </div>
+            <div class="muted" id="death-sync-note">Saving rewards...</div>
+            <button class="btn-primary" id="btn-death-continue">Continue</button>
+          </div>
+        </div>
+      </div>
+
       <div class="muted" id="run-summary" style="margin-top:6px;">Log in with Discord and select an alive character to play survival mode.</div>
     </div>
   </div>
 
   <script>
-    // Update this filename if your uploaded track in palminera/palminera uses another name/extension
     const AUDIO_FILE = "./survival-piano.mp3";
     const API_BASE = "https://palminera-api.trollwarlordpolo.workers.dev";
     const DISCORD_CLIENT_ID = "1579410765893341254";
     const CACHE_KEY = "chant_deflect_active_char";
     const SESSION_KEY = "palminera_discord_session";
 
-    const BASE_BPM = 150; // Locked starting BPM; cannot be changed by player
-    const RATE_STEP_PER_HIT = 0.012; // Speed + pitch ramp per tile hit
-    const MAX_PLAYBACK_RATE = 2.0;
+    const BASE_BPM = 150;
+    const RATE_STEP_PER_LOOP = 0.12; // +12% speed & pitch each full loop of the track
+    const MAX_PLAYBACK_RATE = 1.96;
 
     let session = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
     let characters = [];
@@ -144,6 +202,13 @@
     const btnSync = document.getElementById("btn-sync");
     const btnStart = document.getElementById("btn-survival-toggle");
     const gateNote = document.getElementById("auth-gate-note");
+
+    const deathOverlay = document.getElementById("death-overlay");
+    const deathTitle = document.getElementById("death-title");
+    const deathReason = document.getElementById("death-reason");
+    const deathStats = document.getElementById("death-stats");
+    const deathSyncNote = document.getElementById("death-sync-note");
+    const btnDeathContinue = document.getElementById("btn-death-continue");
 
     function getRedirectUri() {
       return `${window.location.origin}${window.location.pathname}`;
@@ -232,7 +297,7 @@
       } else if (activeChar.status !== "alive") {
         gateNote.textContent = `${activeChar.char_name} is "${activeChar.status}". Create a new character to run survival.`;
       } else {
-        gateNote.textContent = `Ready as ${activeChar.char_name} (Locked ${BASE_BPM} BPM survival).`;
+        gateNote.textContent = `Ready as ${activeChar.char_name} (150 BPM base • loop speed ramp).`;
       }
     }
 
@@ -298,10 +363,11 @@
       if (!running) syncCharacters();
     });
 
-    // --- Web Audio API Loop + Speed/Pitch Ramp ---
+    // --- Web Audio API: Plays full track, then loops faster & higher pitch on track end ---
     let audioCtx = null;
     let audioBuffer = null;
     let audioSource = null;
+    let fallbackLoopTimer = null;
 
     async function ensureAudioLoaded() {
       if (!audioCtx) {
@@ -321,26 +387,60 @@
       }
     }
 
-    function startAudioLoop(initialRate) {
-      stopAudioLoop();
-      if (!audioCtx || !audioBuffer) return;
-      audioSource = audioCtx.createBufferSource();
-      audioSource.buffer = audioBuffer;
-      audioSource.loop = true;
-      audioSource.playbackRate.value = initialRate;
-      audioSource.connect(audioCtx.destination);
-      audioSource.start();
+    function advanceToNextLoop() {
+      if (!running) return;
+      loopCount += 1;
+      playbackRate = Math.min(
+        MAX_PLAYBACK_RATE,
+        Number((1.0 + (loopCount - 1) * RATE_STEP_PER_LOOP).toFixed(2))
+      );
+      // Re-anchor nextBeatMs cleanly so note generation never drifts across loop boundaries
+      nextBeatMs = virtualClockMs + 80;
+      updateSurvivalHud();
+      summaryEl.textContent = `Loop ${loopCount} started! Speed & pitch stepped up to ${playbackRate.toFixed(2)}x (${Math.round(currentBpm())} BPM).`;
+      playCurrentLoopAudio();
     }
 
-    function stopAudioLoop() {
-      if (audioSource) {
-        try { audioSource.stop(); } catch (_) {}
-        try { audioSource.disconnect(); } catch (_) {}
-        audioSource = null;
+    function playCurrentLoopAudio() {
+      stopAudioLoop();
+      if (!running) return;
+
+      if (audioCtx && audioBuffer) {
+        const src = audioCtx.createBufferSource();
+        src.buffer = audioBuffer;
+        src.loop = false; // Advance speed/pitch when full track ends
+        src.playbackRate.value = playbackRate;
+        src.connect(audioCtx.destination);
+        src.onended = () => {
+          if (running && audioSource === src) {
+            advanceToNextLoop();
+          }
+        };
+        audioSource = src;
+        src.start();
+      } else {
+        // Fallback 30s loop timer if audio file failed to load
+        fallbackLoopTimer = setTimeout(() => {
+          if (running) advanceToNextLoop();
+        }, 30000 / playbackRate);
       }
     }
 
-    // --- Survival Piano Tiles (150 BPM base, escalating rate, beat-locked spawning) ---
+    function stopAudioLoop() {
+      if (fallbackLoopTimer) {
+        clearTimeout(fallbackLoopTimer);
+        fallbackLoopTimer = null;
+      }
+      if (audioSource) {
+        const old = audioSource;
+        audioSource = null;
+        old.onended = null;
+        try { old.stop(); } catch (_) {}
+        try { old.disconnect(); } catch (_) {}
+      }
+    }
+
+    // --- Survival 4K Piano Tiles ---
     const LANES = ["KeyD", "KeyF", "KeyJ", "KeyK"];
     const LANE_LABELS = ["D", "F", "J", "K"];
     const canvas = document.getElementById("tiles-canvas");
@@ -349,13 +449,15 @@
     const summaryEl = document.getElementById("run-summary");
 
     let running = false;
+    let loopCount = 1;
     let tilesHit = 0;
     let playbackRate = 1.0;
     let virtualClockMs = 0;
     let lastFrameMs = 0;
     let nextBeatMs = 0;
-    let lastLane = -1;
-    let tiles = []; // { lane, hitTimeMs, hit }
+    let lastSingleLane = -1;
+    let patternStepIndex = 0;
+    let tiles = []; // { lane, hitTimeMs, hit, isChord }
     let flashLane = -1;
     let flashUntilMs = 0;
 
@@ -368,49 +470,137 @@
     }
 
     function approachWindowMs() {
-      // Tiles fall faster as playbackRate increases
-      return Math.max(420, 1200 / playbackRate);
+      // Fast, crisp VSRG-style scroll speed (~680ms at 1.0x, faster on higher loops)
+      return Math.max(360, 680 / playbackRate);
     }
 
-    function calcRewards(hitsCount) {
+    function calcRewards(hitsCount, loopsReached) {
+      const loopBonusXp = Math.max(0, loopsReached - 1) * 15;
       return {
-        xp: hitsCount * 2,
-        gold: Math.floor(hitsCount / 5)
+        xp: hitsCount * 2 + loopBonusXp,
+        gold: Math.floor(hitsCount / 5) + Math.max(0, loopsReached - 1) * 2
       };
     }
 
     function updateSurvivalHud() {
-      const rewards = calcRewards(tilesHit);
+      const rewards = calcRewards(tilesHit, loopCount);
       hud.textContent =
-        `Hits: ${tilesHit} | Rate: ${playbackRate.toFixed(2)}x (${Math.round(currentBpm())} BPM) | ` +
-        `Rewards: +${rewards.xp} XP, +${rewards.gold}g`;
+        `Loop: ${loopCount} (${playbackRate.toFixed(2)}x • ${Math.round(currentBpm())} BPM) | ` +
+        `Hits: ${tilesHit} | Rewards: +${rewards.xp} XP, +${rewards.gold}g`;
     }
 
-    function chooseNextLane() {
-      const candidates = [0, 1, 2, 3].filter((l) => l !== lastLane);
-      const lane = candidates[Math.floor(Math.random() * candidates.length)];
-      lastLane = lane;
-      return lane;
+    function pickOtherLane(excludeLane) {
+      const choices = [0, 1, 2, 3].filter((l) => l !== excludeLane);
+      return choices[Math.floor(Math.random() * choices.length)];
     }
 
-    function spawnTileForBeat(beatTimeMs) {
+    // Schedules varied 4K patterns (stairs, trills, 8th-note bursts, and 2-note jumps)
+    function scheduleNextPattern(startBeatMs) {
+      const beat = currentBeatMs();
+      const halfBeat = beat * 0.5;
+      const roll = Math.random();
+
+      // Pattern 1: 4-note staircase (D-F-J-K or K-J-F-D)
+      if (roll < 0.28) {
+        const reverse = Math.random() < 0.5;
+        const seq = reverse ? [3, 2, 1, 0] : [0, 1, 2, 3];
+        const step = loopCount >= 2 && Math.random() < 0.45 ? halfBeat : beat;
+        seq.forEach((lane, idx) => {
+          tiles.push({
+            lane,
+            hitTimeMs: startBeatMs + idx * step + approachWindowMs(),
+            hit: false,
+            isChord: false
+          });
+        });
+        lastSingleLane = seq[seq.length - 1];
+        return seq.length * step;
+      }
+
+      // Pattern 2: 2-note jump chord followed by off-hand single(s)
+      if (roll < 0.54) {
+        const jumpPairs = [
+          [0, 3], [1, 2], [0, 2], [1, 3], [0, 1], [2, 3]
+        ];
+        const pair = jumpPairs[Math.floor(Math.random() * jumpPairs.length)];
+        pair.forEach((lane) => {
+          tiles.push({
+            lane,
+            hitTimeMs: startBeatMs + approachWindowMs(),
+            hit: false,
+            isChord: true
+          });
+        });
+        const followLane = [0, 1, 2, 3].filter((l) => !pair.includes(l))[Math.floor(Math.random() * 2)];
+        tiles.push({
+          lane: followLane,
+          hitTimeMs: startBeatMs + beat + approachWindowMs(),
+          hit: false,
+          isChord: false
+        });
+        lastSingleLane = followLane;
+        return beat * 2;
+      }
+
+      // Pattern 3: Alternating 8th-note trill / stream burst (more common on Loop 2+)
+      if (roll < (loopCount >= 2 ? 0.84 : 0.72)) {
+        const a = pickOtherLane(lastSingleLane);
+        const b = pickOtherLane(a);
+        const count = loopCount >= 3 ? 6 : 4;
+        for (let i = 0; i < count; i++) {
+          const lane = i % 2 === 0 ? a : b;
+          tiles.push({
+            lane,
+            hitTimeMs: startBeatMs + i * halfBeat + approachWindowMs(),
+            hit: false,
+            isChord: false
+          });
+        }
+        lastSingleLane = count % 2 === 0 ? b : a;
+        return count * halfBeat;
+      }
+
+      // Pattern 4: Syncopated single + 8th-note double tap
+      const first = pickOtherLane(lastSingleLane);
+      const second = pickOtherLane(first);
       tiles.push({
-        lane: chooseNextLane(),
-        hitTimeMs: beatTimeMs + approachWindowMs(),
-        hit: false
+        lane: first,
+        hitTimeMs: startBeatMs + approachWindowMs(),
+        hit: false,
+        isChord: false
       });
+      tiles.push({
+        lane: second,
+        hitTimeMs: startBeatMs + beat + approachWindowMs(),
+        hit: false,
+        isChord: false
+      });
+      tiles.push({
+        lane: first,
+        hitTimeMs: startBeatMs + beat + halfBeat + approachWindowMs(),
+        hit: false,
+        isChord: false
+      });
+      lastSingleLane = first;
+      return beat * 2;
     }
 
-    async function persistRunRewards(finalHits) {
-      const rewards = calcRewards(finalHits);
+    async function persistRunRewards(finalHits, finalLoop) {
+      const rewards = calcRewards(finalHits, finalLoop);
+      deathStats.innerHTML =
+        `Loop Reached: <strong>${finalLoop}</strong> (${playbackRate.toFixed(2)}x • ${Math.round(currentBpm())} BPM)<br />` +
+        `Tiles Hit: <strong>${finalHits}</strong><br />` +
+        `<span class="reward-highlight">+${rewards.xp} XP • +${rewards.gold} Gold</span>`;
+
       if (!session?.discord_id || !activeChar?.id || (rewards.xp <= 0 && rewards.gold <= 0)) {
-        summaryEl.textContent = `Run ended with ${finalHits} hit(s). No extra XP/Gold earned this run.`;
+        deathSyncNote.textContent = "No XP or Gold earned on this run.";
+        summaryEl.textContent = `Run ended with ${finalHits} hit(s).`;
         return;
       }
 
       const nextXp = Number(activeChar.xp || 0) + rewards.xp;
       const nextGold = Number(activeChar.gold || 0) + rewards.gold;
-      summaryEl.textContent = `Run ended with ${finalHits} hit(s)! Saving +${rewards.xp} XP and +${rewards.gold}g...`;
+      deathSyncNote.textContent = `Saving +${rewards.xp} XP and +${rewards.gold}g to ${activeChar.char_name}...`;
 
       try {
         const res = await fetch(`${API_BASE}/api/characters/${encodeURIComponent(activeChar.id)}`, {
@@ -427,9 +617,10 @@
           throw new Error(errData?.error || `PATCH failed (${res.status})`);
         }
         await syncCharacters();
-        summaryEl.textContent =
-          `Run ended with ${finalHits} hit(s)! Claimed +${rewards.xp} XP and +${rewards.gold}g on ${activeChar.char_name}.`;
+        deathSyncNote.textContent = `Saved to ${activeChar.char_name}! Click Continue to dismiss.`;
+        summaryEl.textContent = `Claimed +${rewards.xp} XP and +${rewards.gold}g on ${activeChar.char_name}.`;
       } catch (err) {
+        deathSyncNote.textContent = `Reward sync error: ${err.message}`;
         summaryEl.textContent = `Run ended with ${finalHits} hit(s), but reward sync failed: ${err.message}`;
       }
     }
@@ -439,21 +630,30 @@
       running = false;
       stopAudioLoop();
       btnStart.textContent = "Start Survival";
+
       const endedHits = tilesHit;
+      const endedLoop = loopCount;
       tiles = [];
       renderCharacter(activeChar);
-      persistRunRewards(endedHits);
-      summaryEl.textContent += ` (${reason})`;
+
+      deathTitle.textContent = reason === "Ended manually" ? "RUN COMPLETE" : "YOU DIED";
+      deathReason.textContent = reason;
+      deathOverlay.classList.add("open");
+      persistRunRewards(endedHits, endedLoop);
     }
+
+    btnDeathContinue.addEventListener("click", () => {
+      deathOverlay.classList.remove("open");
+    });
 
     function handleLanePress(laneIdx, nowPerfMs) {
       if (!running) return;
       flashLane = laneIdx;
-      flashUntilMs = nowPerfMs + 90;
+      flashUntilMs = nowPerfMs + 80;
 
       const offsetMs = Number(document.getElementById("offset-input").value) || 0;
       const judgedTimeMs = virtualClockMs + offsetMs;
-      const hitWindowMs = Math.max(120, currentBeatMs() * 0.45);
+      const hitWindowMs = Math.max(115, currentBeatMs() * 0.44);
 
       let candidate = null;
       let bestDiff = Infinity;
@@ -469,10 +669,6 @@
       if (candidate && bestDiff <= hitWindowMs) {
         candidate.hit = true;
         tilesHit += 1;
-        playbackRate = Math.min(MAX_PLAYBACK_RATE, Number((1.0 + tilesHit * RATE_STEP_PER_HIT).toFixed(3)));
-        if (audioSource) {
-          audioSource.playbackRate.value = playbackRate;
-        }
         updateSurvivalHud();
       } else {
         endSurvivalRun(`Wrong lane or off-beat on ${LANE_LABELS[laneIdx]}`);
@@ -480,6 +676,11 @@
     }
 
     window.addEventListener("keydown", (e) => {
+      if (deathOverlay.classList.contains("open") && (e.code === "Enter" || e.code === "Space")) {
+        e.preventDefault();
+        deathOverlay.classList.remove("open");
+        return;
+      }
       const idx = LANES.indexOf(e.code);
       if (idx !== -1 && !e.repeat) {
         e.preventDefault();
@@ -503,25 +704,30 @@
       if (running) {
         virtualClockMs += deltaMs;
         while (nextBeatMs <= virtualClockMs) {
-          spawnTileForBeat(nextBeatMs);
-          nextBeatMs += currentBeatMs();
+          const advanceMs = scheduleNextPattern(nextBeatMs);
+          nextBeatMs += advanceMs;
+          patternStepIndex += 1;
         }
       }
 
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       const laneW = canvas.width / 4;
-      const hitLineY = canvas.height - 38;
+      const hitLineY = canvas.height - 46;
 
       for (let i = 0; i < 4; i++) {
         const x = i * laneW;
-        ctx.fillStyle = (running && i === flashLane && nowPerfMs < flashUntilMs) ? "#16263d" : "#0b0f17";
+        ctx.fillStyle = (running && i === flashLane && nowPerfMs < flashUntilMs) ? "#172a46" : "#0b0f17";
         ctx.fillRect(x, 0, laneW, canvas.height);
         ctx.strokeStyle = "#1e293b";
         ctx.strokeRect(x, 0, laneW, canvas.height);
 
+        // Receptor box on hit line
+        ctx.strokeStyle = "#334155";
+        ctx.strokeRect(x + 12, hitLineY - 14, laneW - 24, 28);
+
         ctx.fillStyle = "#94a3b8";
-        ctx.font = "13px Consolas";
-        ctx.fillText(LANE_LABELS[i], x + laneW / 2 - 4, hitLineY + 24);
+        ctx.font = "14px Consolas";
+        ctx.fillText(LANE_LABELS[i], x + laneW / 2 - 4, hitLineY + 29);
       }
 
       // Hit line
@@ -535,7 +741,7 @@
 
       if (running) {
         const windowMs = approachWindowMs();
-        const missCutoffMs = Math.max(110, currentBeatMs() * 0.45);
+        const missCutoffMs = Math.max(105, currentBeatMs() * 0.44);
         for (const t of tiles) {
           if (t.hit) continue;
           const timeUntilHit = t.hitTimeMs - virtualClockMs;
@@ -546,7 +752,7 @@
           const progress = 1 - timeUntilHit / windowMs;
           const y = progress * hitLineY;
           const x = t.lane * laneW + 12;
-          ctx.fillStyle = "#38bdf8";
+          ctx.fillStyle = t.isChord ? "#a78bfa" : "#38bdf8";
           ctx.fillRect(x, y - 14, laneW - 24, 28);
         }
         tiles = tiles.filter((t) => !t.hit);
@@ -561,6 +767,7 @@
           renderCharacter(activeChar);
           return;
         }
+        deathOverlay.classList.remove("open");
         try {
           summaryEl.textContent = `Loading ${AUDIO_FILE}...`;
           await ensureAudioLoaded();
@@ -569,18 +776,20 @@
         }
 
         running = true;
+        loopCount = 1;
         tilesHit = 0;
         playbackRate = 1.0;
         virtualClockMs = 0;
         lastFrameMs = performance.now();
-        nextBeatMs = 0;
-        lastLane = -1;
+        nextBeatMs = 200; // Brief lead-in so first pattern enters cleanly from the top
+        lastSingleLane = -1;
+        patternStepIndex = 0;
         tiles = [];
         btnStart.disabled = false;
         btnStart.textContent = "End Run";
-        summaryEl.textContent = "Survival active! Locked 150 BPM—speed & tone ramp as you hit tiles.";
+        summaryEl.textContent = "Loop 1 active at 150 BPM! Survive the full track to advance to a faster loop.";
         updateSurvivalHud();
-        startAudioLoop(playbackRate);
+        playCurrentLoopAudio();
       } else {
         endSurvivalRun("Ended manually");
       }
