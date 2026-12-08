@@ -1569,7 +1569,21 @@
       return `${window.location.origin}${window.location.pathname}`;
     }
 
-    function startDiscordOAuth() {
+    async function startDiscordOAuth() {
+      if (window.palmineraDesktop?.loginWithDiscord) {
+        syncStatus.textContent = "Opening Discord login in your browser...";
+        const res = await window.palmineraDesktop.loginWithDiscord();
+        if (!res?.ok || !res?.session?.discord_id) {
+          syncStatus.textContent = res?.error || "Discord login was cancelled or failed.";
+          return;
+        }
+        session = res.session;
+        localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+        renderDiscordIdentity();
+        await syncCharacters();
+        return;
+      }
+
       const state = crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
       sessionStorage.setItem("palminera_oauth_state", state);
       const params = new URLSearchParams({
