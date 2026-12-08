@@ -229,6 +229,12 @@ const STORAGE_KEY = 'chant_deflect_active_char';
 const SESSION_KEY = 'palminera_discord_session';
 const AUTO_CLOSE_SECONDS = 4;
 
+const STATUS_RANK = {
+  alive: 0,
+  revivable: 1,
+  dead: 2
+};
+
 function readJson(key) {
   try {
     const raw = localStorage.getItem(key);
@@ -248,23 +254,38 @@ function loadDiscordSession() {
   return readJson(SESSION_KEY);
 }
 
-function createFreshHero(saved = null) {
-  const rec = saved ?? loadLocalCharacter();
-  const baseHp = Number(rec?.max_hp) || 100;
-  const baseStam = Number(rec?.max_sta) || 100;
+function sortCharactersByPriority(rows) {
+  if (!Array.isArray(rows)) return [];
+  return [...rows].sort((a, b) => {
+    const rankA = STATUS_RANK[String(a?.status || 'dead').toLowerCase()] ?? 9;
+    const rankB = STATUS_RANK[String(b?.status || 'dead').toLowerCase()] ?? 9;
+    if (rankA !== rankB) return rankA - rankB;
+
+    const timeA = Date.parse(a?.created_at || 0) || 0;
+    const timeB = Date.parse(b?.created_at || 0) || 0;
+    if (timeA !== timeB) return timeB - timeA;
+
+    return Number(b?.id || 0) - Number(a?.id || 0);
+  });
+}
+
+function createFreshHero(rec = null) {
+  const saved = rec ?? loadLocalCharacter();
+  const baseHp = Number(saved?.max_hp) || 100;
+  const baseStam = Number(saved?.max_sta) || 100;
   return {
-    name: rec?.char_name || 'NOVICE',
-    level: Number(rec?.level) || 1,
-    str: Number(rec?.str) || 0,
-    int: Number(rec?.int_stat ?? rec?.int) || 0,
-    agi: Number(rec?.agi) || 0,
-    sta: Number(rec?.sta_stat ?? rec?.sta) || 0,
-    lck: Number(rec?.lck) || 0,
-    hp: rec ? baseHp : 0,
+    name: saved?.char_name || 'NOVICE',
+    level: Number(saved?.level) || 1,
+    str: Number(saved?.str) || 0,
+    int: Number(saved?.int_stat ?? saved?.int) || 0,
+    agi: Number(saved?.agi) || 0,
+    sta: Number(saved?.sta_stat ?? saved?.sta) || 0,
+    lck: Number(saved?.lck) || 0,
+    hp: saved ? baseHp : 0,
     maxHp: baseHp,
-    stam: rec ? baseStam : 0,
+    stam: saved ? baseStam : 0,
     maxStam: baseStam,
-    gold: Number(rec?.gold) || 0,
+    gold: Number(saved?.gold) || 0,
     dodgeTimer: 0,
     parryTimer: 0,
     deflectTimer: 0,
@@ -276,6 +297,7 @@ function createFreshHero(saved = null) {
   };
 }
 
+let activeCharRecord = null;
 let hero = createFreshHero(null);
 
 const state = {
@@ -377,6 +399,7 @@ function setControlsLocked(locked) {
 }
 
 function lockTutorial(reason) {
+  activeCharRecord = null;
   state.mode = 'locked';
   state.lockReason = reason;
   state.closeSecondsLeft = AUTO_CLOSE_SECONDS;
@@ -396,9 +419,7 @@ function lockTutorial(reason) {
       clearCloseTimer();
       try {
         window.close();
-      } catch (_) {
-        // Ignored when browser blocks tab close
-      }
+      } catch (_) {}
     }
   }, 1000);
 }
@@ -424,28 +445,34 @@ async function verifyTutorialCharacter() {
       ? rows.filter((r) => String(r.discord_id || '') === String(discordId))
       : rows.filter((r) => String(r.id || '') === String(saved.id));
 
-    const latest = matches.length > 0 ? matches[matches.length - 1] : null;
-    if (!latest) {
+    const prioritized = sortCharactersByPriority(matches);
+    const chosen = prioritized[0] || null;
+
+    if (!chosen) {
       localStorage.removeItem(STORAGE_KEY);
       lockTutorial('No character found on account. Create a new character to access Tutorial 1.');
       return;
     }
 
-    if (String(latest.status || '').toLowerCase() !== 'alive') {
-      localStorage.removeItem(STORAGE_KEY);
-      lockTutorial(`${latest.char_name || 'Character'} is ${latest.status || 'dead'}. Tutorial access locked.`);
+    if (String(chosen.status || '').toLowerCase() !== 'alive') {
+      if (!prioritized.some((r) => String(r.status || '').toLowerCase() === 'alive')) {
+        localStorage.removeItem(STORAGE_KEY);
+      }
+      lockTutorial(`${chosen.char_name || 'Character'} is ${chosen.status || 'dead'}. Tutorial access locked.`);
       return;
     }
 
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(latest));
-    hero = createFreshHero(latest);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(chosen));
+    activeCharRecord = chosen;
+    hero = createFreshHero(chosen);
     state.mode = 'combat';
     setControlsLocked(false);
     syncHeroHudHeader();
-    setLog(`Verified ${hero.name} (${hero.status || 'alive'}). Ready for Tutorial 1.`);
+    setLog(`Verified ${hero.name} (alive). Ready for Tutorial 1.`);
     input.focus();
   } catch (_) {
     if (saved && String(saved.status || '').toLowerCase() === 'alive') {
+      activeCharRecord = saved;
       hero = createFreshHero(saved);
       state.mode = 'combat';
       setControlsLocked(false);
@@ -887,7 +914,7 @@ document.getElementById('btn-notebook').addEventListener('click', () => {
 
 document.getElementById('btn-reset').addEventListener('click', () => {
   if (state.mode === 'locked') return;
-  hero = createFreshHero();
+  hero = createFreshHero(activeCharRecord);
   syncHeroHudHeader();
   state.mode = 'combat';
   state.tutorialStep = 1;
