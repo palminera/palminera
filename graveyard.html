@@ -207,7 +207,7 @@ async function loadGraveyard() {
     const rows = Array.isArray(data) ? data : [];
     renderFallenCharacters(rows);
     banner.style.color = '#94a3b8';
-    banner.textContent = `${rows.length} fallen character${rows.length === 1 ? '' : 's'} in Supabase.`;
+    banner.textContent = `${rows.length} fallen character${rows.length === 1 ? '' : 's'} recorded.`;
   } catch (err) {
     banner.style.color = '#f87171';
     banner.textContent = `Could not load Graveyard: ${err.message}`;
