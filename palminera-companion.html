@@ -148,6 +148,31 @@
       box-shadow: 0 0 14px rgba(244, 63, 94, 0.35);
     }
 
+    .btn-altar {
+      background: linear-gradient(135deg, #b45309, #d97706);
+      border-color: #fbbf24;
+      color: #fff;
+      font-weight: bold;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .altar-box {
+      display: none;
+      margin-top: 10px;
+      padding: 9px 12px;
+      background: rgba(245, 158, 11, 0.08);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      border-radius: 5px;
+    }
+    .altar-box.open {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
     .mode-pill {
       padding: 5px 10px;
       font-size: 0.76rem;
@@ -489,6 +514,14 @@
         <div class="stat-box"><div class="stat-label">STR / INT / AGI / LCK</div><div class="stat-val" id="s-core">—</div></div>
       </div>
 
+      <div class="altar-box" id="altar-box">
+        <div>
+          <div style="font-size:0.82rem; font-weight:bold; color:#fbbf24;" id="altar-title">SANCTUM ALTAR</div>
+          <div class="muted" id="altar-detail"></div>
+        </div>
+        <button type="button" class="btn-altar" id="btn-altar-revive" disabled>Offer Gold</button>
+      </div>
+
       <div class="links">
         <a href="https://palminera.github.io/palminera/char-create.html" id="link-char-create" target="_blank" rel="noopener">Character Create</a>
         <a href="https://palminera.github.io/palminera/palminera-tutorial.html" target="_blank" rel="noopener">Tutorial 1</a>
@@ -532,7 +565,6 @@
         <button type="button" id="btn-offset-plus" style="padding:3px 7px;">+10</button>
 
         <label class="toggle-chip" style="margin-left:6px;"><input type="checkbox" id="view-3d-toggle" /> 3D View</label>
-        <label class="toggle-chip" style="margin-left:6px;" title="Turn off lane flash lights on key press"><input type="checkbox" id="no-key-lights-toggle" /> Key Lights Off</label>
         <label class="toggle-chip loop-toggle"><input type="checkbox" id="loop-toggle" /> Loop</label>
       </div>
 
@@ -604,7 +636,13 @@
     const CACHE_KEY = "chant_deflect_active_char";
     const SESSION_KEY = "palminera_discord_session";
     const OSU_STORAGE_KEY = "palminera_custom_osu_raw";
-    const KEY_LIGHTS_OFF_STORAGE_KEY = "palminera_key_lights_off";
+    const ALTAR_PROGRESS_KEY = "palminera_altar_progress";
+
+    const STATUS_RANK = {
+      alive: 0,
+      revivable: 1,
+      dead: 2
+    };
 
     const BASE_BPM = 150;
     const THIRTY_SEC_MS = 30000;
@@ -625,6 +663,11 @@
     const linkCharCreate = document.getElementById("link-char-create");
     const gateNote = document.getElementById("auth-gate-note");
 
+    const altarBox = document.getElementById("altar-box");
+    const altarTitle = document.getElementById("altar-title");
+    const altarDetail = document.getElementById("altar-detail");
+    const btnAltarRevive = document.getElementById("btn-altar-revive");
+
     const avatarImg = document.getElementById("discord-avatar-img");
     const avatarFallback = document.getElementById("discord-avatar-fallback");
     const discordChipLabel = document.getElementById("discord-chip-label");
@@ -640,14 +683,8 @@
     const btnOffsetMinus = document.getElementById("btn-offset-minus");
     const btnOffsetPlus = document.getElementById("btn-offset-plus");
     const view3dToggle = document.getElementById("view-3d-toggle");
-    const noKeyLightsToggle = document.getElementById("no-key-lights-toggle");
     const loopToggle = document.getElementById("loop-toggle");
     const speedButtons = Array.from(document.querySelectorAll(".speed-btn"));
-
-    noKeyLightsToggle.checked = localStorage.getItem(KEY_LIGHTS_OFF_STORAGE_KEY) === "1";
-    noKeyLightsToggle.addEventListener("change", () => {
-      localStorage.setItem(KEY_LIGHTS_OFF_STORAGE_KEY, noKeyLightsToggle.checked ? "1" : "0");
-    });
 
     const btnPickFolder = document.getElementById("btn-pick-folder");
     const dirFallbackInput = document.getElementById("dir-fallback-input");
@@ -702,6 +739,68 @@
 
     let activeBannerUrl = null;
     let activeVideoUrl = null;
+
+    function getAltarProgress() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(ALTAR_PROGRESS_KEY) || "{}");
+        return {
+          altarUnlocked: Boolean(parsed?.altarUnlocked),
+          unlockedRegions: Array.isArray(parsed?.unlockedRegions) ? parsed.unlockedRegions : []
+        };
+      } catch (_) {
+        return { altarUnlocked: false, unlockedRegions: [] };
+      }
+    }
+
+    function recordProgressionUnlock(rows, currentChar) {
+      const prog = getAltarProgress();
+      let changed = false;
+      const highestLv = Math.max(
+        Number(currentChar?.level) || 1,
+        ...(Array.isArray(rows) ? rows.map((r) => Number(r.level) || 1) : [1])
+      );
+      if (!prog.altarUnlocked && (highestLv >= 3 || prog.unlockedRegions.includes("spirit_altar"))) {
+        prog.altarUnlocked = true;
+        changed = true;
+      }
+      if (changed) {
+        localStorage.setItem(ALTAR_PROGRESS_KEY, JSON.stringify(prog));
+      }
+      return prog;
+    }
+
+    function calcReviveCost(charObj) {
+      const lv = Math.max(1, Number(charObj?.level) || 1);
+      return 100 + (lv - 1) * 50;
+    }
+
+    function getReviveCandidate(rows, currentChar) {
+      const prog = recordProgressionUnlock(rows, currentChar);
+      if (!prog.altarUnlocked) return null;
+
+      const sorted = sortCharactersByPriority(rows);
+      const hasAlive = sorted.some((r) => String(r.status || "").toLowerCase() === "alive");
+      if (hasAlive) return null;
+
+      const target =
+        (currentChar && String(currentChar.status || "").toLowerCase() !== "alive" ? currentChar : null) ||
+        sorted.find((r) => ["revivable", "dead"].includes(String(r.status || "").toLowerCase())) ||
+        null;
+
+      if (!target) return null;
+
+      const poolGold = Math.max(
+        Number(target.gold) || 0,
+        ...(Array.isArray(rows) ? rows.map((r) => Number(r.gold) || 0) : [0])
+      );
+      const cost = calcReviveCost(target);
+      return {
+        character: target,
+        cost,
+        poolGold,
+        canAfford: poolGold >= cost
+      };
+    }
 
     function setMode(nextMode) {
       if (running) return;
@@ -1395,6 +1494,21 @@
       renderDiscordIdentity();
     }
 
+    function sortCharactersByPriority(rows) {
+      if (!Array.isArray(rows)) return [];
+      return [...rows].sort((a, b) => {
+        const rankA = STATUS_RANK[String(a?.status || "dead").toLowerCase()] ?? 9;
+        const rankB = STATUS_RANK[String(b?.status || "dead").toLowerCase()] ?? 9;
+        if (rankA !== rankB) return rankA - rankB;
+
+        const timeA = Date.parse(a?.created_at || 0) || 0;
+        const timeB = Date.parse(b?.created_at || 0) || 0;
+        if (timeA !== timeB) return timeB - timeA;
+
+        return Number(b?.id || 0) - Number(a?.id || 0);
+      });
+    }
+
     function formatDisplayStatus(rawStatus) {
       if (!rawStatus) return "—";
       if (String(rawStatus).toLowerCase() === "alive") return "online";
@@ -1402,7 +1516,10 @@
     }
 
     function hasAliveCharacter() {
-      return characters.some((r) => r.status === "alive") || activeChar?.status === "alive";
+      return (
+        characters.some((r) => String(r?.status || "").toLowerCase() === "alive") ||
+        String(activeChar?.status || "").toLowerCase() === "alive"
+      );
     }
 
     function updateCharCreateLock() {
@@ -1412,9 +1529,30 @@
       linkCharCreate.setAttribute("aria-disabled", String(!canCreate));
     }
 
+    function renderAltarState(ch) {
+      const loggedIn = Boolean(session?.discord_id);
+      const offer = loggedIn ? getReviveCandidate(characters, ch) : null;
+      if (!offer) {
+        altarBox.classList.remove("open");
+        btnAltarRevive.disabled = true;
+        return;
+      }
+
+      altarBox.classList.add("open");
+      altarTitle.textContent = `SANCTUM ALTAR — ${offer.character.char_name}`;
+      altarDetail.textContent =
+        `Status: ${formatDisplayStatus(offer.character.status)} • Offering: ${offer.cost}g • Available Gold: ${offer.poolGold}g`;
+      btnAltarRevive.textContent = `Revive (${offer.cost}g)`;
+      btnAltarRevive.disabled = !offer.canAfford || running;
+    }
+
     function renderCharacter(ch) {
       activeChar = ch || null;
-      if (ch) localStorage.setItem(CACHE_KEY, JSON.stringify(ch));
+      if (ch && String(ch.status || "").toLowerCase() === "alive") {
+        localStorage.setItem(CACHE_KEY, JSON.stringify(ch));
+      } else if (!ch || !hasAliveCharacter()) {
+        localStorage.removeItem(CACHE_KEY);
+      }
 
       renderDiscordIdentity();
       document.getElementById("s-name").textContent = ch ? ch.char_name : "—";
@@ -1431,20 +1569,85 @@
       charSelect.disabled = !loggedIn || characters.length === 0;
       btnSync.disabled = !loggedIn;
       updateCharCreateLock();
+      renderAltarState(ch);
 
-      const canPlay = Boolean(loggedIn && activeChar && activeChar.status === "alive");
+      const canPlay = Boolean(loggedIn && activeChar && String(activeChar.status || "").toLowerCase() === "alive");
       btnRunToggle.disabled = !canPlay && !running;
 
       if (!loggedIn) {
         gateNote.textContent = "Log in with Discord first to unlock runs & rewards.";
       } else if (!activeChar) {
         gateNote.textContent = "No character found for this Discord account.";
-      } else if (activeChar.status !== "alive") {
+      } else if (String(activeChar.status || "").toLowerCase() !== "alive") {
         gateNote.textContent = `${activeChar.char_name} is ${formatDisplayStatus(activeChar.status)}.`;
       } else {
         gateNote.textContent = `Ready as ${activeChar.char_name}.`;
       }
     }
+
+    async function offerAltarRevive() {
+      if (!session?.discord_id || running) return;
+      const offer = getReviveCandidate(characters, activeChar);
+      if (!offer || !offer.canAfford) return;
+
+      btnAltarRevive.disabled = true;
+      syncStatus.textContent = `Offering ${offer.cost}g at the altar for ${offer.character.char_name}...`;
+
+      try {
+        let remainingCost = offer.cost;
+        const primaryChar = offer.character;
+        const primaryGold = Number(primaryChar.gold) || 0;
+        const primaryDeduction = Math.min(primaryGold, remainingCost);
+        remainingCost -= primaryDeduction;
+
+        const restoredHp = Math.max(25, Number(primaryChar.max_hp) || 100);
+        const restoredSta = Math.max(25, Number(primaryChar.max_sta) || 100);
+
+        const res = await fetch(`${API_BASE}/api/characters/${encodeURIComponent(primaryChar.id)}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            discord_id: session.discord_id,
+            status: "alive",
+            gold: Math.max(0, primaryGold - primaryDeduction),
+            hp: restoredHp,
+            sta: restoredSta
+          })
+        });
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData?.error || `Altar PATCH failed (${res.status})`);
+        }
+
+        if (remainingCost > 0) {
+          const donors = characters.filter(
+            (r) => String(r.id) !== String(primaryChar.id) && (Number(r.gold) || 0) > 0
+          );
+          for (const donor of donors) {
+            if (remainingCost <= 0) break;
+            const dGold = Number(donor.gold) || 0;
+            const take = Math.min(dGold, remainingCost);
+            remainingCost -= take;
+            await fetch(`${API_BASE}/api/characters/${encodeURIComponent(donor.id)}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                discord_id: session.discord_id,
+                gold: Math.max(0, dGold - take)
+              })
+            });
+          }
+        }
+
+        await syncCharacters();
+        syncStatus.textContent = `${primaryChar.char_name} returned to life for ${offer.cost}g.`;
+      } catch (err) {
+        syncStatus.textContent = `Altar offering failed: ${err.message}`;
+        renderAltarState(activeChar);
+      }
+    }
+
+    btnAltarRevive.addEventListener("click", offerAltarRevive);
 
     linkCharCreate.addEventListener("click", (e) => {
       if (linkCharCreate.classList.contains("locked-link")) {
@@ -1470,7 +1673,7 @@
         }
 
         const matching = data.filter((row) => String(row.discord_id || "") === String(session.discord_id));
-        characters = matching.length > 0 ? [matching[matching.length - 1]] : [];
+        characters = sortCharactersByPriority(matching);
         charSelect.innerHTML = "";
 
         characters.forEach((row) => {
@@ -1494,6 +1697,7 @@
       session = null;
       characters = [];
       localStorage.removeItem(SESSION_KEY);
+      localStorage.removeItem(CACHE_KEY);
       charSelect.innerHTML = "";
       renderCharacter(null);
       syncStatus.textContent = "Logged out of Discord.";
@@ -1632,7 +1836,7 @@
         finishRun("Ended manually", false);
         return;
       }
-      if (!session?.discord_id || !activeChar || activeChar.status !== "alive") {
+      if (!session?.discord_id || !activeChar || String(activeChar.status || "").toLowerCase() !== "alive") {
         renderCharacter(activeChar);
         return;
       }
@@ -1924,14 +2128,13 @@
 
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       const use3D = Boolean(view3dToggle.checked);
-      const keyLightsOff = Boolean(noKeyLightsToggle.checked);
       const hitLineY = canvas.height - 48;
 
       for (let i = 0; i < 4; i++) {
         const topSeg = projectSekaiPoint(i, 0, hitLineY, use3D);
         const botSeg = projectSekaiPoint(i, 1, hitLineY, use3D);
         const endSeg = projectSekaiPoint(i, 1.12, hitLineY, use3D);
-        const lit = !keyLightsOff && running && ((i === flashLane && nowPerfMs < flashUntilMs) || heldLanes[i]);
+        const lit = running && ((i === flashLane && nowPerfMs < flashUntilMs) || heldLanes[i]);
 
         ctx.beginPath();
         ctx.moveTo(topSeg.left, topSeg.y);
