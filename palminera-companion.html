@@ -564,7 +564,12 @@
         <input id="offset-input" type="number" value="0" min="-2000" max="2000" step="5" style="width:74px;" />
         <button type="button" id="btn-offset-plus" style="padding:3px 7px;">+10</button>
 
-        <label class="toggle-chip" style="margin-left:6px;"><input type="checkbox" id="view-3d-toggle" /> 3D View</label>
+        <span class="tuning-tag" style="margin-left:6px;">BG Dim %</span>
+        <input id="bg-dim-input" type="number" value="65" min="0" max="95" step="5" style="width:58px;" title="Darken beatmap background behind notes (0-95%)" />
+
+        <label class="toggle-chip" style="margin-left:4px;" title="Disable lane flashes and bright glow to reduce eye strain"><input type="checkbox" id="no-glow-toggle" /> No Glow</label>
+        <label class="toggle-chip" style="margin-left:4px;" title="Show beatmap background image on the playfield"><input type="checkbox" id="show-bg-toggle" checked /> Map BG</label>
+        <label class="toggle-chip" style="margin-left:4px;"><input type="checkbox" id="view-3d-toggle" /> 3D View</label>
         <label class="toggle-chip loop-toggle"><input type="checkbox" id="loop-toggle" /> Loop</label>
       </div>
 
@@ -637,6 +642,7 @@
     const SESSION_KEY = "palminera_discord_session";
     const OSU_STORAGE_KEY = "palminera_custom_osu_raw";
     const ALTAR_PROGRESS_KEY = "palminera_altar_progress";
+    const VISUAL_PREFS_KEY = "palminera_rhythm_visual_prefs";
 
     const STATUS_RANK = {
       alive: 0,
@@ -682,6 +688,9 @@
     const offsetInput = document.getElementById("offset-input");
     const btnOffsetMinus = document.getElementById("btn-offset-minus");
     const btnOffsetPlus = document.getElementById("btn-offset-plus");
+    const bgDimInput = document.getElementById("bg-dim-input");
+    const noGlowToggle = document.getElementById("no-glow-toggle");
+    const showBgToggle = document.getElementById("show-bg-toggle");
     const view3dToggle = document.getElementById("view-3d-toggle");
     const loopToggle = document.getElementById("loop-toggle");
     const speedButtons = Array.from(document.querySelectorAll(".speed-btn"));
@@ -739,6 +748,67 @@
 
     let activeBannerUrl = null;
     let activeVideoUrl = null;
+    let playfieldBgImg = null;
+    let playfieldBgKey = "";
+
+    function saveVisualPrefs() {
+      try {
+        localStorage.setItem(VISUAL_PREFS_KEY, JSON.stringify({
+          noGlow: Boolean(noGlowToggle.checked),
+          showBg: Boolean(showBgToggle.checked),
+          bgDim: getBgDimPercent()
+        }));
+      } catch (_) {}
+    }
+
+    function loadVisualPrefs() {
+      try {
+        const raw = localStorage.getItem(VISUAL_PREFS_KEY);
+        if (!raw) return;
+        const prefs = JSON.parse(raw);
+        if (typeof prefs?.noGlow === "boolean") noGlowToggle.checked = prefs.noGlow;
+        if (typeof prefs?.showBg === "boolean") showBgToggle.checked = prefs.showBg;
+        if (typeof prefs?.bgDim === "number" && Number.isFinite(prefs.bgDim)) {
+          bgDimInput.value = String(Math.min(95, Math.max(0, Math.round(prefs.bgDim))));
+        }
+      } catch (_) {}
+    }
+
+    function isNoGlowEnabled() {
+      return Boolean(noGlowToggle.checked);
+    }
+
+    function isShowBgEnabled() {
+      return Boolean(showBgToggle.checked);
+    }
+
+    function getBgDimPercent() {
+      const v = Number(bgDimInput.value);
+      if (!Number.isFinite(v)) return 65;
+      return Math.min(95, Math.max(0, v));
+    }
+
+    noGlowToggle.addEventListener("change", saveVisualPrefs);
+    showBgToggle.addEventListener("change", saveVisualPrefs);
+    bgDimInput.addEventListener("input", saveVisualPrefs);
+
+    function syncPlayfieldBackground(fileObj, bannerUrl) {
+      if (!fileObj || !bannerUrl) {
+        playfieldBgImg = null;
+        playfieldBgKey = "";
+        return;
+      }
+      const key = `${fileObj.name}:${fileObj.size}:${fileObj.lastModified}`;
+      if (playfieldBgKey === key && playfieldBgImg) return;
+      playfieldBgKey = key;
+      const img = new Image();
+      img.onload = () => {
+        if (playfieldBgKey === key) {
+          playfieldBgImg = img;
+        }
+      };
+      img.src = bannerUrl;
+    }
 
     function getAltarProgress() {
       try {
@@ -1134,7 +1204,7 @@
       return songs;
     }
 
-    function clearMediaPreviews() {
+    function clearMediaPreviews(keepPlayfieldBg = false) {
       stopPreviewAudio();
       previewVideo.pause();
       previewVideo.removeAttribute("src");
@@ -1143,8 +1213,12 @@
       previewBanner.removeAttribute("src");
       previewBanner.style.display = "none";
 
-      if (activeBannerUrl) { URL.revokeObjectURL(activeBannerUrl); activeBannerUrl = null; }
       if (activeVideoUrl) { URL.revokeObjectURL(activeVideoUrl); activeVideoUrl = null; }
+      if (!keepPlayfieldBg) {
+        if (activeBannerUrl) { URL.revokeObjectURL(activeBannerUrl); activeBannerUrl = null; }
+        playfieldBgImg = null;
+        playfieldBgKey = "";
+      }
     }
 
     function updateActiveReadout() {
@@ -1166,12 +1240,13 @@
 
       renderSongList();
       renderDiffPills();
-      clearMediaPreviews();
+      clearMediaPreviews(false);
 
       if (song.bannerFile) {
         activeBannerUrl = URL.createObjectURL(song.bannerFile);
         previewBanner.src = activeBannerUrl;
         previewBanner.style.display = "block";
+        syncPlayfieldBackground(song.bannerFile, activeBannerUrl);
       }
       if (song.videoFile && !running) {
         activeVideoUrl = URL.createObjectURL(song.videoFile);
@@ -1880,7 +1955,8 @@
 
       summaryEl.textContent =
         `Started ${currentMode === "survival" ? "Survival Mode" : `"${customChartTitle}"`} ` +
-        `(Note Speed ${getNoteSpeed().toFixed(2)}X, Rate ${getBaseAudioRate().toFixed(2)}x, Offset ${getOffsetMs()}ms).`;
+        `(Note Speed ${getNoteSpeed().toFixed(2)}X, Rate ${getBaseAudioRate().toFixed(2)}x, Offset ${getOffsetMs()}ms` +
+        `${isNoGlowEnabled() ? ", No Glow" : ""}).`;
     }
 
     function triggerLoopReset() {
@@ -2076,6 +2152,27 @@
       };
     }
 
+    function drawPlayfieldBackground(dimPercent) {
+      ctx.fillStyle = "#070a10";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const hasBg = currentMode === "osu" && isShowBgEnabled() && playfieldBgImg && playfieldBgImg.complete && playfieldBgImg.naturalWidth > 0;
+      if (hasBg) {
+        const imgW = playfieldBgImg.naturalWidth;
+        const imgH = playfieldBgImg.naturalHeight;
+        const scale = Math.max(canvas.width / imgW, canvas.height / imgH);
+        const drawW = imgW * scale;
+        const drawH = imgH * scale;
+        const drawX = (canvas.width - drawW) * 0.5;
+        const drawY = (canvas.height - drawH) * 0.5;
+        ctx.drawImage(playfieldBgImg, drawX, drawY, drawW, drawH);
+      }
+
+      const overlayAlpha = hasBg ? Math.min(0.95, Math.max(0.1, dimPercent / 100)) : 1;
+      ctx.fillStyle = `rgba(7, 10, 16, ${overlayAlpha.toFixed(3)})`;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
     function frame(nowPerfMs) {
       if (!lastFrameMs) lastFrameMs = nowPerfMs;
       const deltaMs = Math.min(100, nowPerfMs - lastFrameMs);
@@ -2126,7 +2223,9 @@
         }
       }
 
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const noGlow = isNoGlowEnabled();
+      drawPlayfieldBackground(getBgDimPercent());
+
       const use3D = Boolean(view3dToggle.checked);
       const hitLineY = canvas.height - 48;
 
@@ -2134,7 +2233,7 @@
         const topSeg = projectSekaiPoint(i, 0, hitLineY, use3D);
         const botSeg = projectSekaiPoint(i, 1, hitLineY, use3D);
         const endSeg = projectSekaiPoint(i, 1.12, hitLineY, use3D);
-        const lit = running && ((i === flashLane && nowPerfMs < flashUntilMs) || heldLanes[i]);
+        const lit = !noGlow && running && ((i === flashLane && nowPerfMs < flashUntilMs) || heldLanes[i]);
 
         ctx.beginPath();
         ctx.moveTo(topSeg.left, topSeg.y);
@@ -2142,24 +2241,24 @@
         ctx.lineTo(endSeg.right, endSeg.y);
         ctx.lineTo(endSeg.left, endSeg.y);
         ctx.closePath();
-        ctx.fillStyle = lit ? "#162b47" : "#0a0f18";
+        ctx.fillStyle = lit ? "#162b47" : (noGlow ? "rgba(10, 15, 24, 0.72)" : "rgba(10, 15, 24, 0.58)");
         ctx.fill();
-        ctx.strokeStyle = "#1c2a42";
+        ctx.strokeStyle = noGlow ? "#27354d" : "#1c2a42";
         ctx.stroke();
 
         const pad = Math.min(14, botSeg.width * 0.08);
-        ctx.strokeStyle = "#334566";
+        ctx.strokeStyle = noGlow ? "#475569" : "#334566";
         ctx.strokeRect(botSeg.left + pad, botSeg.y - 14, Math.max(12, botSeg.width - pad * 2), 28);
 
-        ctx.fillStyle = "#94a3b8";
+        ctx.fillStyle = noGlow ? "#cbd5e1" : "#94a3b8";
         ctx.font = "14px Consolas";
         ctx.fillText(LANE_LABELS[i], (botSeg.left + botSeg.right) * 0.5 - 4, botSeg.y + 29);
       }
 
       const lineLeftSeg = projectSekaiPoint(0, 1, hitLineY, use3D);
       const lineRightSeg = projectSekaiPoint(3, 1, hitLineY, use3D);
-      ctx.strokeStyle = "#22d3ee";
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = noGlow ? "#64748b" : "#22d3ee";
+      ctx.lineWidth = noGlow ? 2 : 2.5;
       ctx.beginPath();
       ctx.moveTo(lineLeftSeg.left, lineLeftSeg.y);
       ctx.lineTo(lineRightSeg.right, lineRightSeg.y);
@@ -2217,18 +2316,22 @@
             ctx.lineTo(headX + headW - hInset, headPt.y);
             ctx.lineTo(headX + hInset, headPt.y);
             ctx.closePath();
-            ctx.fillStyle = t.holding ? "rgba(74, 222, 128, 0.45)" : "rgba(245, 158, 11, 0.35)";
+            ctx.fillStyle = noGlow
+              ? "rgba(148, 163, 184, 0.26)"
+              : (t.holding ? "rgba(74, 222, 128, 0.45)" : "rgba(245, 158, 11, 0.35)");
             ctx.fill();
           }
 
           if (!t.hit) {
-            ctx.fillStyle = t.isHold ? "#f59e0b" : (t.isChord ? "#f43f5e" : "#22d3ee");
+            ctx.fillStyle = noGlow
+              ? (t.isHold ? "#cbd5e1" : (t.isChord ? "#e2e8f0" : "#94a3b8"))
+              : (t.isHold ? "#f59e0b" : (t.isChord ? "#f43f5e" : "#22d3ee"));
             ctx.fillRect(headX, headPt.y - noteH * 0.5, headW, noteH);
           }
         }
         tiles = tiles.filter((t) => !t.missed && !t.holdDone && (!t.hit || t.isHold));
       } else {
-        ctx.fillStyle = "#64748b";
+        ctx.fillStyle = noGlow ? "#94a3b8" : "#64748b";
         ctx.font = "14px Consolas";
         const readyText = currentMode === "survival"
           ? `Survival ready • Note Speed ${getNoteSpeed().toFixed(2)}X • Rate ${getBaseAudioRate().toFixed(2)}x`
@@ -2244,6 +2347,8 @@
     btnRunToggle.addEventListener("click", startOrRestartRun);
 
     (async function init() {
+      loadVisualPrefs();
+
       const savedOsu = localStorage.getItem(OSU_STORAGE_KEY);
       if (savedOsu) {
         osuTextInput.value = savedOsu;
