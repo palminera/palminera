@@ -1331,7 +1331,59 @@
       await selectSongAndDiff(0, 0, true);
     }
 
+    function getMimeForExt(ext) {
+      const map = {
+        ".osu": "text/plain",
+        ".mp3": "audio/mpeg",
+        ".ogg": "audio/ogg",
+        ".wav": "audio/wav",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".png": "image/png",
+        ".webp": "image/webp",
+        ".mp4": "video/mp4",
+        ".webm": "video/webm",
+        ".ogv": "video/ogg"
+      };
+      return map[String(ext || "").toLowerCase()] || "application/octet-stream";
+    }
+
+    function desktopScanResultToEntries(scanResult) {
+      if (!scanResult?.ok || !Array.isArray(scanResult.files)) return [];
+      return scanResult.files.map((item) => {
+        const uint8 = new Uint8Array(item.bytes || []);
+        const file = new File([uint8], item.baseName, { type: getMimeForExt(item.ext) });
+        return {
+          file,
+          relPath: item.relPath || item.baseName,
+          baseName: item.baseName
+        };
+      });
+    }
+
+    async function applyDesktopScanResult(scanResult, sourceLabel = "osu! folder") {
+      const entries = desktopScanResultToEntries(scanResult);
+      if (entries.length === 0) {
+        folderScanStatus.textContent = scanResult?.error || `No beatmap files found in ${sourceLabel}.`;
+        return;
+      }
+      await handleScannedEntries(entries);
+      folderScanStatus.textContent = `Loaded ${songLibrary.length} song folder(s) from ${sourceLabel}: ${scanResult.folderPath}`;
+    }
+
     btnPickFolder.addEventListener("click", async () => {
+      if (window.palmineraDesktop?.pickOsuFolder) {
+        folderScanStatus.textContent = "Opening folder picker...";
+        const res = await window.palmineraDesktop.pickOsuFolder();
+        if (res?.canceled) return;
+        if (!res?.ok) {
+          folderScanStatus.textContent = res?.error || "Could not open folder.";
+          return;
+        }
+        await applyDesktopScanResult(res, "saved osu! folder");
+        return;
+      }
+
       if (typeof window.showDirectoryPicker === "function") {
         try {
           const dirHandle = await window.showDirectoryPicker({ mode: "read" });
@@ -2353,6 +2405,15 @@
       if (savedOsu) {
         osuTextInput.value = savedOsu;
         applyOsuRawText(savedOsu, false);
+      }
+
+      if (window.palmineraDesktop?.loadSavedOsuFolder) {
+        const savedRes = await window.palmineraDesktop.loadSavedOsuFolder();
+        if (savedRes?.ok) {
+          await applyDesktopScanResult(savedRes, "remembered osu! folder");
+        } else if (savedRes?.error) {
+          folderScanStatus.textContent = savedRes.error;
+        }
       }
 
       const cachedChar = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
