@@ -246,23 +246,23 @@
   <div class="topbar">
     <div class="hud-group">
       <div class="stat-pill">
-        <strong>Quest 1</strong>
-        <span id="modeLabel" style="color:var(--gold)">LOCKED</span>
+        <strong id="charNameLabel">Quest 1</strong>
+        <span id="modeLabel" style="color:var(--gold)">MAP</span>
       </div>
       <div class="stat-pill">
         <span>HP</span>
-        <span id="hpText">0/100</span>
-        <div class="bar-wrap"><div id="hpBar" class="bar-fill hp-fill" style="width:0%"></div></div>
+        <span id="hpText">100/100</span>
+        <div class="bar-wrap"><div id="hpBar" class="bar-fill hp-fill" style="width:100%"></div></div>
       </div>
       <div class="stat-pill">
         <span>STA</span>
-        <span id="staText">0/100</span>
-        <div class="bar-wrap"><div id="staBar" class="bar-fill sta-fill" style="width:0%"></div></div>
+        <span id="staText">100/100</span>
+        <div class="bar-wrap"><div id="staBar" class="bar-fill sta-fill" style="width:100%"></div></div>
       </div>
       <div class="stat-pill">
         <span>MANA</span>
-        <span id="manaText">0/100</span>
-        <div class="bar-wrap"><div id="manaBar" class="bar-fill mana-fill" style="width:0%"></div></div>
+        <span id="manaText">100/100</span>
+        <div class="bar-wrap"><div id="manaBar" class="bar-fill mana-fill" style="width:100%"></div></div>
       </div>
     </div>
     <div class="hud-group">
@@ -281,7 +281,7 @@
         <button id="sendChantBtn" class="magic">Cast / Act</button>
       </div>
 
-      <div class="controls-row" id="mapControls" style="display:none;">
+      <div class="controls-row" id="mapControls">
         <div class="btn-row" id="routeButtons"></div>
         <div class="btn-row">
           <button id="restBtn" class="gold">Rest (HP + STA, Ambush Risk)</button>
@@ -306,8 +306,8 @@
       <div class="mini-note">
         <strong>Rules Active:</strong><br/>
         • <strong>Map:</strong> 4 Top + 4 Bottom + 3 Mid = <strong>11 encounters</strong>, with intersections &amp; optional full clear.<br/>
-        • <strong>Perma-death &amp; Character Gate:</strong> Requires an <strong>alive</strong> character. Death marks the character dead on the server and blocks access.<br/>
-        • <strong>No in-combat healing &amp; no restarts:</strong> Healing is <strong>only on Rest</strong> (with ambush roll).<br/>
+        • <strong>No in-combat healing &amp; no restarts:</strong> Healing is <strong>only on Rest</strong> (with ambush roll). Death sends the character to the <strong>Graveyard</strong>.<br/>
+        • <strong>Stamina &amp; Mana:</strong> Stamina shrinks until Rest; low STA or low MANA raises stun chance on hit.<br/>
         • <strong>Keys:</strong> <kbd>1</kbd>-<kbd>3</kbd> pick route on map; <kbd>Q</kbd> Slash, <kbd>E</kbd> Boomerang, <kbd>R</kbd> Rune Bolt, <kbd>F</kbd> Parry, <kbd>D</kbd> Dodge.
       </div>
     </aside>
@@ -321,9 +321,15 @@
     const ACTIVE_CHAR_KEY = "chant_deflect_active_char";
     const SESSION_KEY = "palminera_discord_session";
     const GRAVEYARD_KEY = "palminera_graveyard_entries";
-    const AUTO_CLOSE_SECONDS = 4;
+
+    const STATUS_RANK = {
+      alive: 0,
+      revivable: 1,
+      dead: 2
+    };
 
     const ui = {
+      charNameLabel: document.getElementById("charNameLabel"),
       modeLabel: document.getElementById("modeLabel"),
       hpText: document.getElementById("hpText"),
       staText: document.getElementById("staText"),
@@ -349,93 +355,79 @@
       logBox: document.getElementById("logBox")
     };
 
-    function readJsonStorage(key) {
+    function readJson(key) {
       try {
         const raw = localStorage.getItem(key);
         if (!raw) return null;
-        return JSON.parse(raw);
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === "object" ? parsed : null;
       } catch (_) {
         return null;
       }
     }
 
     function loadSavedCharacter() {
-      const parsed = readJsonStorage(ACTIVE_CHAR_KEY);
-      return parsed && typeof parsed === "object" ? parsed : null;
+      return readJson(ACTIVE_CHAR_KEY);
     }
 
     function loadDiscordSession() {
-      const parsed = readJsonStorage(SESSION_KEY);
-      return parsed && typeof parsed === "object" ? parsed : null;
+      return readJson(SESSION_KEY);
     }
 
-    async function fetchAuthoritativeCharacter() {
+    function sortCharactersByPriority(rows) {
+      if (!Array.isArray(rows)) return [];
+      return [...rows].sort((a, b) => {
+        const rankA = STATUS_RANK[String(a?.status || "dead").toLowerCase()] ?? 9;
+        const rankB = STATUS_RANK[String(b?.status || "dead").toLowerCase()] ?? 9;
+        if (rankA !== rankB) return rankA - rankB;
+
+        const timeA = Date.parse(a?.created_at || 0) || 0;
+        const timeB = Date.parse(b?.created_at || 0) || 0;
+        if (timeA !== timeB) return timeB - timeA;
+
+        return Number(b?.id || 0) - Number(a?.id || 0);
+      });
+    }
+
+    async function resolveAliveCharacterRecord() {
       const saved = loadSavedCharacter();
       const sess = loadDiscordSession();
       const discordId = sess?.discord_id || saved?.discord_id || null;
 
-      if (!discordId && !saved?.id) {
-        return { allowed: false, reason: "No active character found. Create an alive character first.", charData: null };
-      }
-
       try {
         const res = await fetch(`${API_BASE}/api/characters`);
-        if (!res.ok) {
-          throw new Error(`API status ${res.status}`);
-        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const rows = await res.json();
-        if (!Array.isArray(rows)) {
-          throw new Error("Invalid character response");
-        }
+        if (!Array.isArray(rows)) throw new Error("Invalid character list");
 
-        const matched = discordId
+        const scoped = discordId
           ? rows.filter((r) => String(r.discord_id || "") === String(discordId))
-          : rows.filter((r) => String(r.id || "") === String(saved.id));
+          : rows;
 
-        const latest = matched.length > 0 ? matched[matched.length - 1] : null;
-        if (!latest) {
-          localStorage.removeItem(ACTIVE_CHAR_KEY);
-          return { allowed: false, reason: "No character found on account. Create a new character to play.", charData: null };
+        const prioritized = sortCharactersByPriority(scoped);
+        const aliveMatch = prioritized.find(
+          (r) => String(r.status || "").toLowerCase() === "alive"
+        );
+
+        if (aliveMatch) {
+          try {
+            localStorage.setItem(ACTIVE_CHAR_KEY, JSON.stringify(aliveMatch));
+          } catch (_) {}
+          return aliveMatch;
         }
 
-        if (String(latest.status || "").toLowerCase() !== "alive") {
-          localStorage.removeItem(ACTIVE_CHAR_KEY);
-          return {
-            allowed: false,
-            reason: `${latest.char_name || "Character"} is ${latest.status || "dead"}. Access locked.`,
-            charData: latest
-          };
+        const fallbackMatch = prioritized[0] || saved || null;
+        if (fallbackMatch && String(fallbackMatch.status || "").toLowerCase() !== "alive") {
+          try {
+            localStorage.removeItem(ACTIVE_CHAR_KEY);
+          } catch (_) {}
         }
-
-        localStorage.setItem(ACTIVE_CHAR_KEY, JSON.stringify(latest));
-        return { allowed: true, reason: "", charData: latest };
+        return fallbackMatch;
       } catch (_) {
         if (saved && String(saved.status || "").toLowerCase() === "alive") {
-          return { allowed: true, reason: "", charData: saved };
+          return saved;
         }
-        return { allowed: false, reason: "No alive character available or offline without a valid character.", charData: saved };
-      }
-    }
-
-    async function persistPermadeathToApi(charId, discordId) {
-      if (!charId) return;
-      try {
-        const res = await fetch(`${API_BASE}/api/characters/${encodeURIComponent(charId)}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            status: "dead",
-            ...(discordId ? { discord_id: String(discordId) } : {})
-          })
-        });
-        if (!res.ok) {
-          const errText = await res.text().catch(() => "");
-          logMsg(`Warning: Failed to sync permadeath to server (${res.status}) ${errText}`, "danger");
-        } else {
-          logMsg("Permadeath synced to server (status: dead).", "danger");
-        }
-      } catch (err) {
-        logMsg(`Warning: Network error syncing permadeath (${err.message}).`, "danger");
+        return null;
       }
     }
 
@@ -445,8 +437,7 @@
 
       const p = state.player;
       const entry = {
-        id: p.id || null,
-        discord_id: p.discordId || null,
+        id: p.id ?? null,
         name: p.name,
         level: p.level,
         quest: "Quest 1",
@@ -466,52 +457,13 @@
         // Ignore storage errors if private mode blocks writes
       }
 
-      persistPermadeathToApi(p.id, p.discordId);
-    }
-
-    function clearAutoCloseTimer() {
-      if (state.closeIntervalId) {
-        clearInterval(state.closeIntervalId);
-        state.closeIntervalId = null;
+      if (p.id != null) {
+        fetch(`${API_BASE}/api/characters/${encodeURIComponent(p.id)}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: "dead" })
+        }).catch(() => {});
       }
-    }
-
-    function attemptTabClose() {
-      try {
-        window.close();
-      } catch (_) {
-        // Ignored when browser blocks closing a non-script-opened tab
-      }
-    }
-
-    function lockAccess(reason, options = {}) {
-      const { recordDeath = false, cause = reason, autoClose = true } = options;
-      if (recordDeath) {
-        recordCharacterDeathInGraveyard(cause);
-      }
-      state.player.hp = 0;
-      state.player.animState = "ko";
-      state.enemy = null;
-      state.projectiles = [];
-      state.shakeTimer = 0;
-      state.screen = "locked";
-      state.lockReason = reason;
-      state.closeSecondsLeft = autoClose ? AUTO_CLOSE_SECONDS : 0;
-
-      clearAutoCloseTimer();
-      if (autoClose) {
-        state.closeIntervalId = setInterval(() => {
-          state.closeSecondsLeft -= 1;
-          if (state.closeSecondsLeft <= 0) {
-            state.closeSecondsLeft = 0;
-            clearAutoCloseTimer();
-            attemptTabClose();
-          }
-        }, 1000);
-      }
-
-      logMsg(reason, "danger");
-      updateHud();
     }
 
     // 11 Encounters total: 4 Top + 4 Bottom + 3 Mid
@@ -759,19 +711,23 @@
 
     const BOT_RANDOM_POOL = ["shield_guard", "boomerang_ranger", "mana_hexer", "feint_striker"];
 
-    function createPlayerFromRecord(saved) {
-      const baseHp = Number(saved?.max_hp) || 100;
-      const baseSta = Number(saved?.max_sta) || 100;
+    function createInitialPlayer(record = null) {
+      const saved = record ?? loadSavedCharacter();
+      const isAlive = saved && String(saved.status || "").toLowerCase() === "alive";
+      const source = isAlive ? saved : null;
+      const baseHp = Number(source?.max_hp) || 100;
+      const baseSta = Number(source?.max_sta) || 100;
+      const currentHp = source?.hp != null ? Math.min(baseHp, Number(source.hp) || baseHp) : baseHp;
+      const currentSta = source?.sta != null ? Math.min(baseSta, Number(source.sta) || baseSta) : baseSta;
       return {
-        id: saved?.id || null,
-        discordId: saved?.discord_id || null,
-        name: saved?.char_name || "WANDERER",
-        level: Number(saved?.level) || 1,
-        hp: saved ? baseHp : 0,
+        id: source?.id ?? null,
+        name: source?.char_name || "WANDERER",
+        level: Number(source?.level) || 1,
+        hp: currentHp,
         maxHp: baseHp,
-        stamina: saved ? baseSta : 0,
+        stamina: currentSta,
         maxStamina: baseSta,
-        mana: saved ? 100 : 0,
+        mana: 100,
         maxMana: 100,
         stunTimer: 0,
         burstTimer: 0,
@@ -785,16 +741,13 @@
     }
 
     const state = {
-      screen: "locked", // "locked" | "map" | "combat" | "victory"
-      lockReason: "Checking character status...",
-      closeSecondsLeft: 0,
-      closeIntervalId: null,
+      screen: "map", // "map" | "combat" | "victory" | "defeat"
       currentNodeId: "start",
       clearedNodes: new Set(),
       resolvedObstacles: new Set(),
       shrinkSteps: 0,
       graveyardRecorded: false,
-      player: createPlayerFromRecord(null),
+      player: createInitialPlayer(),
       enemy: null,
       activeNodeId: null,
       projectiles: [],
@@ -840,10 +793,11 @@
     }
 
     function triggerPermadeath(cause) {
-      lockAccess(
-        `${state.player.name} has fallen (${cause}). Sent to the Graveyard — access locked.`,
-        { recordDeath: true, cause, autoClose: true }
-      );
+      state.player.hp = 0;
+      state.player.animState = "ko";
+      state.screen = "defeat";
+      recordCharacterDeathInGraveyard(cause);
+      logMsg(`${state.player.name} has fallen (${cause}). Sent to the Graveyard — create a new character to continue.`, "danger");
     }
 
     function applyShrinkOnProgress() {
@@ -856,7 +810,7 @@
     }
 
     function setPlayerAnim(name, duration) {
-      if (state.screen === "locked") return;
+      if (state.screen === "defeat") return;
       state.player.animState = name;
       state.player.animTimer = duration;
     }
@@ -869,14 +823,15 @@
 
     function updateHud() {
       const p = state.player;
-      const effStaCap = Math.max(1, getEffectiveMaxStamina());
+      const effStaCap = getEffectiveMaxStamina();
+      ui.charNameLabel.textContent = `${p.name} · Q1`;
       ui.hpText.textContent = `${Math.ceil(p.hp)}/${p.maxHp}`;
       ui.staText.textContent = `${Math.ceil(p.stamina)}/${effStaCap}`;
       ui.manaText.textContent = `${Math.ceil(p.mana)}/${p.maxMana}`;
 
-      ui.hpBar.style.width = `${Math.max(0, (p.hp / Math.max(1, p.maxHp)) * 100)}%`;
+      ui.hpBar.style.width = `${Math.max(0, (p.hp / p.maxHp) * 100)}%`;
       ui.staBar.style.width = `${Math.max(0, (p.stamina / effStaCap) * 100)}%`;
-      ui.manaBar.style.width = `${Math.max(0, (p.mana / Math.max(1, p.maxMana)) * 100)}%`;
+      ui.manaBar.style.width = `${Math.max(0, (p.mana / p.maxMana) * 100)}%`;
 
       const totalEncounters = Object.values(NODES).filter((n) => n.kind === "enemy").length; // 11
       ui.clearedText.textContent = `${state.clearedNodes.size}/${totalEncounters}`;
@@ -896,15 +851,8 @@
         ui.mapControls.style.display = "none";
         ui.combatControls.style.display = "flex";
         ui.combatTypingBar.style.display = "flex";
-      } else if (state.screen === "victory") {
-        ui.modeLabel.textContent = "VICTORY";
-        ui.modeLabel.style.color = "#4ade80";
-        ui.mapControls.style.display = "none";
-        ui.combatControls.style.display = "none";
-        ui.combatTypingBar.style.display = "none";
       } else {
-        ui.modeLabel.textContent = "LOCKED";
-        ui.modeLabel.style.color = "#ef4444";
+        ui.modeLabel.textContent = state.screen.toUpperCase();
         ui.mapControls.style.display = "none";
         ui.combatControls.style.display = "none";
         ui.combatTypingBar.style.display = "none";
@@ -912,7 +860,6 @@
     }
 
     function getAvailableNextNodes() {
-      if (state.screen !== "map") return [];
       const current = NODES[state.currentNodeId];
       if (!current) return [];
       return current.next.map((id) => NODES[id]).filter(Boolean);
@@ -920,7 +867,6 @@
 
     function renderMapChoices() {
       ui.routeButtons.innerHTML = "";
-      if (state.screen !== "map") return;
       const nextList = getAvailableNextNodes();
       nextList.forEach((node, idx) => {
         const btn = document.createElement("button");
@@ -956,7 +902,6 @@
     }
 
     function resolveObstacle(node) {
-      if (state.screen !== "map") return;
       const p = state.player;
       if (p.stamina >= 14) {
         p.stamina -= 14;
@@ -972,7 +917,6 @@
         logMsg(`Struggled past ${node.label} low on resources (-12 HP).`, "danger");
         if (p.hp <= 0) {
           triggerPermadeath(node.label);
-          return;
         }
       }
       clampResources();
@@ -982,6 +926,7 @@
     function restAtCamp() {
       if (state.screen !== "map") return;
       const p = state.player;
+      // Rest is the ONLY place healing happens
       state.shrinkSteps = Math.max(0, state.shrinkSteps - 2);
       const effStaCap = getEffectiveMaxStamina();
       p.hp = Math.min(p.maxHp, p.hp + 55);
@@ -990,6 +935,7 @@
       clampResources();
       logMsg(`Resting by the fire: restored +55 HP, +45 MANA, and reset stamina (${effStaCap}).`, "good");
 
+      // Darkest Dungeon style ambush roll on Rest (32% chance)
       if (Math.random() < 0.32) {
         logMsg("AMBUSH IN THE DARK! Enemies jump your camp while resting!", "danger");
         const ambushArchetype = state.currentNodeId.startsWith("mid") || state.currentNodeId.includes("3") || state.currentNodeId.includes("4")
@@ -1003,7 +949,6 @@
     }
 
     function startEncounter(node) {
-      if (state.screen !== "map") return;
       let archKey = node.archetype;
       if (archKey === "random_bot") {
         archKey = BOT_RANDOM_POOL[Math.floor(Math.random() * BOT_RANDOM_POOL.length)];
@@ -1014,7 +959,6 @@
       state.activeNodeId = node.id;
       state.projectiles = [];
       state.sparks = [];
-      state.shakeTimer = 0;
       state.player.stunTimer = 0;
       state.player.dodgeTimer = 0;
       state.player.parryTimer = 0;
@@ -1047,6 +991,7 @@
       const staRatio = p.stamina / effMaxSta;
       const manaRatio = p.mana / Math.max(1, p.maxMana);
 
+      // Base 8% stun chance; spikes sharply when stamina or mana is low
       const lowStaBonus = (1 - staRatio) * 45;
       const lowManaBonus = (1 - manaRatio) * 30;
       return Math.min(88, Math.round(8 + lowStaBonus + lowManaBonus));
@@ -1054,7 +999,7 @@
 
     function damagePlayer(rawDmg, staDrain, manaDrain, sourceLabel) {
       const p = state.player;
-      if (state.screen === "locked") return;
+      if (state.screen === "defeat") return;
 
       if (p.dodgeTimer > 0) {
         logMsg(`Dodged ${sourceLabel} cleanly!`, "good");
@@ -1063,6 +1008,7 @@
       }
 
       if (p.parryTimer > 0) {
+        // Parrying drains stamina (high/mid/low & rapid parries punish stamina)
         const parryCost = 10 + Math.round(staDrain * 0.35);
         p.stamina = Math.max(0, p.stamina - parryCost);
         p.parryTimer = 0;
@@ -1081,6 +1027,7 @@
         return;
       }
 
+      // Direct hit on player
       p.hp -= rawDmg;
       p.stamina = Math.max(0, p.stamina - Math.round(staDrain * 0.6));
       if (manaDrain > 0) {
@@ -1105,14 +1052,13 @@
       clampResources();
       if (p.hp <= 0) {
         triggerPermadeath(sourceLabel);
-        return;
       }
       updateHud();
     }
 
     function applyPhysicalDamageToEnemy(dmg, label) {
       const e = state.enemy;
-      if (!e || state.screen !== "combat") return;
+      if (!e) return;
 
       if (e.hasShield && e.shieldHp > 0) {
         const absorbed = Math.min(e.shieldHp, dmg);
@@ -1140,7 +1086,8 @@
 
     function applyMagicDamageToEnemy(dmg, label) {
       const e = state.enemy;
-      if (!e || state.screen !== "combat") return;
+      if (!e) return;
+      // Magic / chants bypass shields completely
       e.hp = Math.max(0, e.hp - dmg);
       setEnemyAnim("hit", 0.22);
       addSpark(e.x - 10, e.y - 45, "#c084fc", 14);
@@ -1155,7 +1102,6 @@
 
       logMsg(`${e.name} defeated!`, "good");
       state.projectiles = [];
-      state.shakeTimer = 0;
       state.enemy = null;
 
       if (state.activeNodeId && NODES[state.activeNodeId]) {
@@ -1283,7 +1229,6 @@
     }
 
     function handleChantSubmit() {
-      if (state.screen !== "combat") return;
       const raw = ui.chantInput.value.trim().toLowerCase();
       ui.chantInput.value = "";
       if (!raw) return;
@@ -1443,14 +1388,13 @@
 
     function updateTimers(dt) {
       state.time += dt;
-      if (state.screen === "locked") return;
-
       const p = state.player;
+
       if (p.burstTimer > 0) p.burstTimer = Math.max(0, p.burstTimer - dt);
       if (p.dodgeTimer > 0) p.dodgeTimer = Math.max(0, p.dodgeTimer - dt);
       if (p.parryTimer > 0) p.parryTimer = Math.max(0, p.parryTimer - dt);
       if (p.stunTimer > 0) p.stunTimer = Math.max(0, p.stunTimer - dt);
-      if (p.animTimer > 0) {
+      if (p.animTimer > 0 && state.screen !== "defeat") {
         p.animTimer -= dt;
         if (p.animTimer <= 0) p.animState = "idle";
       }
@@ -1565,10 +1509,12 @@
       ctx.lineWidth = opts.isBoss ? 3.8 : 3;
       ctx.lineCap = "round";
 
+      // Head
       ctx.beginPath();
       ctx.arc(px, headY, opts.isBoss ? 13 : 12, 0, Math.PI * 2);
       ctx.stroke();
 
+      // Orc tusks / horns on Orc archetypes & Boss
       if (isEnemy) {
         ctx.strokeStyle = opts.isBoss ? "#c084fc" : "#a3e635";
         ctx.beginPath();
@@ -1580,11 +1526,13 @@
         ctx.strokeStyle = anim === "hit" ? "#ef4444" : opts.color;
       }
 
+      // Torso
       ctx.beginPath();
       ctx.moveTo(px, headY + 12);
       ctx.lineTo(x - lunge * 0.25, hipY);
       ctx.stroke();
 
+      // Arms
       ctx.beginPath();
       ctx.moveTo(px - lunge * 0.1, shoulderY);
       if (anim === "slash" || anim === "attack") {
@@ -1610,6 +1558,7 @@
       }
       ctx.stroke();
 
+      // Legs
       const isLowAttack = isEnemy && opts.pendingKind === "low";
       const stride = anim === "idle" ? Math.sin(t * 4.5) * 3.5 : (isDodging ? 12 : 6);
       ctx.beginPath();
@@ -1623,6 +1572,7 @@
       }
       ctx.stroke();
 
+      // Shield in front of shielded enemies
       if (isEnemy && opts.hasShield && opts.shieldHp > 0) {
         const sx = x - 34;
         const sy = y - 44;
@@ -1720,44 +1670,33 @@
       });
     }
 
-    function drawLockedOrVictoryView() {
-      ctx.fillStyle = "#0b0f17";
+    function drawEndBanner() {
+      ctx.fillStyle = "rgba(10, 14, 22, 0.82)";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-      if (state.screen === "victory") {
-        ctx.fillStyle = "#4ade80";
-        ctx.font = "bold 25px system-ui";
-        ctx.textAlign = "center";
-        ctx.fillText("QUEST 1 VICTORY — ORC MAGE FALLEN", canvas.width / 2, canvas.height / 2 - 12);
-        ctx.fillStyle = "#cbd5e1";
-        ctx.font = "14px system-ui";
-        ctx.fillText("Quest 1 complete. Return to the Chronicles or open another quest.", canvas.width / 2, canvas.height / 2 + 18);
-        ctx.textAlign = "left";
-        return;
-      }
-
-      ctx.fillStyle = "#f87171";
-      ctx.font = "bold 24px system-ui";
+      ctx.fillStyle = state.screen === "victory" ? "#4ade80" : "#f87171";
+      ctx.font = "bold 26px system-ui";
       ctx.textAlign = "center";
-      ctx.fillText("ACCESS LOCKED — NO ALIVE CHARACTER", canvas.width / 2, canvas.height / 2 - 22);
-
-      ctx.fillStyle = "#e2e8f0";
+      ctx.fillText(
+        state.screen === "victory"
+          ? "QUEST 1 VICTORY — ORC MAGE FALLEN"
+          : `${state.player.name} HAS FALLEN — GRAVEYARD RECORDED`,
+        canvas.width / 2,
+        canvas.height / 2 - 12
+      );
+      ctx.fillStyle = "#cbd5e1";
       ctx.font = "14px system-ui";
-      ctx.fillText(state.lockReason || "Create a new character to access the map.", canvas.width / 2, canvas.height / 2 + 8);
-
-      ctx.fillStyle = "#94a3b8";
-      ctx.font = "13px system-ui";
-      const closeLine = state.closeSecondsLeft > 0
-        ? `Closing tab in ${state.closeSecondsLeft}s...`
-        : "Tab lock active — refreshing will remain blocked until a new alive character is created.";
-      ctx.fillText(closeLine, canvas.width / 2, canvas.height / 2 + 36);
+      ctx.fillText(
+        state.screen === "victory"
+          ? "Quest 1 complete. Return to the Chronicles or open another quest."
+          : "No restarts allowed for a fallen run. Create a new character to begin again.",
+        canvas.width / 2,
+        canvas.height / 2 + 18
+      );
       ctx.textAlign = "left";
     }
 
     async function initQuest() {
-      clearAutoCloseTimer();
-      state.screen = "locked";
-      state.lockReason = "Verifying character status...";
+      state.screen = "map";
       state.currentNodeId = "start";
       state.clearedNodes.clear();
       state.resolvedObstacles.clear();
@@ -1766,21 +1705,21 @@
       state.enemy = null;
       state.projectiles = [];
       state.sparks = [];
-      state.shakeTimer = 0;
+      state.player = createInitialPlayer();
       ui.logBox.innerHTML = "";
-      updateHud();
-
-      const check = await fetchAuthoritativeCharacter();
-      if (!check.allowed || !check.charData) {
-        state.player = createPlayerFromRecord(check.charData);
-        lockAccess(check.reason, { recordDeath: false, autoClose: true });
-        return;
-      }
-
-      state.player = createPlayerFromRecord(check.charData);
-      state.screen = "map";
       logMsg(`Quest 1 started as ${state.player.name} (4 Top, 4 Bottom, 3 Mid = 11 encounters).`, "good");
       updateHud();
+
+      const resolved = await resolveAliveCharacterRecord();
+      if (resolved && String(resolved.status || "").toLowerCase() === "alive") {
+        const hasProgressed = state.currentNodeId !== "start" || state.clearedNodes.size > 0;
+        if (!hasProgressed) {
+          state.player = createInitialPlayer(resolved);
+          ui.logBox.innerHTML = "";
+          logMsg(`Active hero synced: ${state.player.name} (Lv.${state.player.level}) — 4 Top, 4 Bottom, 3 Mid = 11 encounters.`, "good");
+          updateHud();
+        }
+      }
     }
 
     ui.restBtn.onclick = restAtCamp;
@@ -1794,7 +1733,6 @@
       state.screen = "map";
       state.enemy = null;
       state.projectiles = [];
-      state.shakeTimer = 0;
       logMsg("Retreated back to the map.", "combat");
       updateHud();
     };
@@ -1807,7 +1745,6 @@
     });
 
     window.addEventListener("keydown", (e) => {
-      if (state.screen === "locked") return;
       if (document.activeElement === ui.chantInput) return;
       if (state.screen === "map") {
         const idx = ["1", "2", "3"].indexOf(e.key);
@@ -1834,21 +1771,23 @@
       if (state.screen === "combat") {
         updateEnemyAI(dt);
         updateProjectilesAndEffects(dt);
-      } else if (state.shakeTimer > 0) {
-        state.shakeTimer = Math.max(0, state.shakeTimer - dt);
       }
 
       ctx.save();
-      if (state.screen !== "locked" && state.shakeTimer > 0) {
+      if (state.shakeTimer > 0) {
         const mag = 4.5;
         ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 2);
       }
 
       if (state.screen === "map") drawMapView();
       else if (state.screen === "combat") drawCombatView();
-      else drawLockedOrVictoryView();
-
+      else {
+        drawMapView();
+        drawEndBanner();
+      }
       ctx.restore();
+
+      updateHud();
       requestAnimationFrame(frame);
     }
 
